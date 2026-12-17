@@ -1,0 +1,19 @@
+{
+  "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
+  "name": "recall",
+  "version": "0.1.0",
+  "description": "A personal knowledge base Claude can recall, apply to your projects and quiz you on. Start empty and save what you learn as you go.",
+  "author": {
+    "name": "Lucas Carvalho"
+  },
+  "license": "MIT",
+  "keywords": ["knowledge-base", "notes", "study", "mcp", "quiz"],
+  "userConfig": {
+    "kb_dir": {
+      "type": "string",
+      "title": "Knowledge base folder",
+      "description": "Folder where your notes are stored. Created on the first save if it does not exist.",
+      "default": "~/.claude/knowledge"
+    }
+  }
+}

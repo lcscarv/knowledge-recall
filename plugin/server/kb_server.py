@@ -14,22 +14,29 @@ import kb
 # the server instructions stay visible, so they carry the "when to use" signal.
 mcp = FastMCP(
     "recall",
-    instructions="""The user's personal study notes (in Portuguese): topics they already studied, such as Terraform, AWS, Kubernetes, RAG, agents and MCP.
-Use these tools whenever the user asks to recall, review or look up something they studied or noted ("o que eu estudei", "onde anotei", "me lembra"),
-instead of answering from general knowledge or reading files directly.
-When the user works in a project whose technology matches a topic (e.g. *.tf files -> terraform) and asks for a review, audit or setup,
-call get_apply for that topic and check the project against the checklist.
+    instructions="""The user's personal knowledge base: notes on topics they studied, kept as markdown files.
+Use these tools whenever the user asks to recall, review or look up something they studied or noted
+("what did I learn about...", "where did I note...", "remind me..."), instead of answering from
+general knowledge or reading the files directly.
+When the user works in a project whose technology matches a topic (e.g. *.tf files -> a Terraform topic)
+and asks for a review, audit or setup, call get_apply for that topic and check the project against it.
 To save something new, write only after the user approved the exact content: create_topic for a new subject,
-save_section for each idea, then write_topic_file to keep summary.md and apply.md in sync.""",
+save_section for each idea, then write_topic_file to keep summary.md and apply.md in sync.
+The format to follow is in the kb://format resource. If list_topics returns nothing, the base is empty:
+offer to start it by saving what the user is learning.""",
 )
+
+TOPIC_PARAM = 'Topic identifier exactly as returned by list_topics (lowercase slug, e.g. "terraform")'
+LANGUAGE_NOTE = "Notes may be written in any language; read and quote them as they are."
 
 
 @mcp.tool(
     name="list_topics",
-    description="""List every topic in the user's personal study knowledge base (content in Portuguese).
+    description=f"""List every topic in the user's personal knowledge base.
 Call this first to discover valid topic names before calling get_summary or other tools that take a topic.
+An empty list means the user has not saved anything yet. {LANGUAGE_NOTE}
 Returns one entry per topic:
-- topic: identifier to pass to other tools (lowercase slug, e.g. "terraform", "aws-bedrock-agents")
+- topic: identifier to pass to other tools (lowercase slug, e.g. "terraform", "aws-networking")
 - summary: one-line description of what the topic covers
 - sections: number of detailed sections available
 - updated_at: last update date (YYYY-MM-DD)""",
@@ -41,7 +48,7 @@ def list_topics() -> list[dict]:
 
 @mcp.tool(
     name="get_summary",
-    description="""Read the concise summary of one topic from the user's study knowledge base (content in Portuguese).
+    description="""Read the concise summary of one topic from the user's knowledge base.
 Use when the user wants to recall, review or apply what they already studied about a subject.
 If you don't know the exact topic name, call list_topics first.
 Returns markdown with a one-line definition, the key points worth remembering,
@@ -49,28 +56,22 @@ and the numbered list of detailed sections available for that topic.
 Use get_section to read any of those sections in full.""",
     annotations={"readOnlyHint": True},
 )
-def get_summary(
-    topic: str = Field(
-        description='Topic identifier exactly as returned by list_topics (lowercase slug, e.g. "terraform")'
-    ),
-) -> str:
+def get_summary(topic: str = Field(description=TOPIC_PARAM)) -> str:
     return kb.read_summary(topic)
 
 
 @mcp.tool(
     name="get_section",
-    description="""Read one detailed section of a topic from the user's study knowledge base (content in Portuguese).
+    description="""Read one detailed section of a topic from the user's knowledge base.
 Use when the summary is not enough: the user wants depth, examples or pitfalls on one specific aspect of a subject.
 Call get_summary first to see the numbered list of sections for the topic.
 Returns the section as markdown: the explanation, why it matters, short examples and common pitfalls.""",
     annotations={"readOnlyHint": True},
 )
 def get_section(
-    topic: str = Field(
-        description='Topic identifier exactly as returned by list_topics (lowercase slug, e.g. "terraform")'
-    ),
+    topic: str = Field(description=TOPIC_PARAM),
     section_number: int = Field(
-        description="Section number as shown in get_summary's section list (e.g. 7 for '07 Lendo o plan a fundo')"
+        description="Section number as shown in get_summary's section list (e.g. 7 for section '07 ...')"
     ),
 ) -> str:
     return kb.read_section(topic, section_number)
@@ -78,7 +79,7 @@ def get_section(
 
 @mcp.tool(
     name="get_apply",
-    description="""Read the checklist for applying one topic from the user's study knowledge base to a real project (content in Portuguese).
+    description="""Read the checklist for applying one topic from the user's knowledge base to a real project.
 Use when the user is working in a codebase or infrastructure and asks to review, audit, set up or fix something related to a topic,
 even if they don't mention the knowledge base (e.g. "review my Terraform setup" -> get_apply("terraform")).
 Check the project against it and report which items pass, fail or don't apply.
@@ -87,20 +88,17 @@ Returns markdown with: signs that the topic applies to a project, a checklist of
 and common pitfalls with how to detect them.""",
     annotations={"readOnlyHint": True},
 )
-def get_apply(
-    topic: str = Field(
-        description='Topic identifier exactly as returned by list_topics (lowercase slug, e.g. "terraform")'
-    ),
-) -> str:
+def get_apply(topic: str = Field(description=TOPIC_PARAM)) -> str:
     return kb.read_apply(topic)
 
 
 @mcp.tool(
     name="search_notes",
-    description=f"""Search the user's study knowledge base for lines containing any of the given terms (content in Portuguese).
+    description=f"""Search the user's knowledge base for lines containing any of the given terms.
 Use when the user asks about a concept and you don't know which topic covers it; if the topic is obvious, prefer get_summary.
-Matching ignores case and accents and also matches parts of words ("recri" finds "recriar" and "recriação").
-Write terms in Portuguese. If nothing useful comes back, retry with synonyms, the English term or a shorter word stem.
+Matching ignores case and accents and also matches parts of words ("config" finds "configuration").
+Write terms in the language the notes are written in (see the summaries from list_topics).
+If nothing useful comes back, retry with synonyms, a translation or a shorter word stem.
 Returns {{"total_matches": int, "results": [...]}} with at most {kb.MAX_RESULTS} results. If total_matches is larger, refine the query.
 Each result has:
 - topic: topic identifier
@@ -111,18 +109,15 @@ Each result has:
 )
 def search_notes(
     query: str = Field(
-        description='One or more space-separated terms; a line matches if it contains any of them (e.g. "replace recriar")'
+        description='One or more space-separated terms; a line matches if it contains any of them (e.g. "replace recreate")'
     ),
 ) -> dict:
     return kb.search(query)
 
 
-TOPIC_PARAM = 'Topic identifier exactly as returned by list_topics (lowercase slug, e.g. "terraform")'
-
-
 @mcp.tool(
     name="create_topic",
-    description="""Create a new, empty topic in the user's study knowledge base and add it to the index.
+    description="""Create a new, empty topic in the user's knowledge base and add it to the index.
 Use only for a subject that has no topic yet (check list_topics first) and only after the user approved saving it.
 Creates a starter summary.md and apply.md; fill them with write_topic_file and add content with save_section.
 Fails if the topic already exists or the name is not a lowercase slug.""",
@@ -141,7 +136,7 @@ def create_topic(
 
 @mcp.tool(
     name="save_section",
-    description="""Save one detailed section (one idea) to an existing topic of the user's study knowledge base.
+    description="""Save one detailed section (one idea) to an existing topic of the user's knowledge base.
 Use after the user approved the exact content to save. The section number, file name and index are handled for you.
 Returns the new section number; then update the section list in summary.md with write_topic_file.""",
     annotations={"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False},
@@ -158,7 +153,7 @@ def save_section(
 
 @mcp.tool(
     name="write_topic_file",
-    description="""Replace the whole summary.md or apply.md of an existing topic in the user's study knowledge base.
+    description="""Replace the whole summary.md or apply.md of an existing topic in the user's knowledge base.
 Use to keep the summary's key points and numbered section list in sync after save_section,
 or to add checklist items to apply.md. Read the current file first (get_summary or get_apply)
 and send the full new content: anything left out is lost. Only after the user approved the change.""",
@@ -175,10 +170,21 @@ def write_topic_file(
 
 
 @mcp.resource(
+    uri="kb://format",
+    name="kb_format",
+    title="Knowledge base format",
+    description="How topics, summaries, sections and checklists are written, and what belongs in the base",
+    mime_type="text/markdown",
+)
+def format_resource() -> str:
+    return kb.read_format()
+
+
+@mcp.resource(
     uri="kb://index",
     name="kb_index",
-    title="Índice da base",
-    description="Tabela de assuntos: resumo de uma linha, número de seções e data de atualização",
+    title="Topic index",
+    description="Table of topics: one-line summary, number of sections and last update",
     mime_type="text/markdown",
 )
 def index_resource() -> str:
@@ -188,8 +194,8 @@ def index_resource() -> str:
 @mcp.resource(
     "kb://{topic}/summary",
     name="topic_summary",
-    title="Resumo do assunto",
-    description="O essencial do assunto em poucos bullets e a lista numerada das seções detalhadas",
+    title="Topic summary",
+    description="Key points of a topic and the numbered list of its detailed sections",
     mime_type="text/markdown",
 )
 def summary_resource(topic: str) -> str:
@@ -199,8 +205,8 @@ def summary_resource(topic: str) -> str:
 @mcp.resource(
     "kb://{topic}/apply",
     name="topic_apply",
-    title="Aplicar o assunto num projeto",
-    description="Checklist para aplicar o assunto num projeto: como reconhecer que se aplica, itens a verificar e onde costuma dar errado",
+    title="Apply a topic to a project",
+    description="Checklist for applying a topic to a project: when it applies, items to verify and common pitfalls",
     mime_type="text/markdown",
 )
 def apply_resource(topic: str) -> str:
@@ -210,62 +216,62 @@ def apply_resource(topic: str) -> str:
 @mcp.resource(
     "kb://{topic}/sections/{section_number}",
     name="topic_section",
-    title="Seção detalhada do assunto",
-    description="Explicação detalhada de um aspecto do assunto, com exemplos e armadilhas comuns",
+    title="Topic section",
+    description="Detailed explanation of one aspect of a topic, with examples and common pitfalls",
     mime_type="text/markdown",
 )
 def section_resource(topic: str, section_number: int) -> str:
     return kb.read_section(topic, section_number)
 
 
-MULTIPLE_CHOICE_RULES = """Formato: múltipla escolha, com 4 alternativas (A a D) e só uma correta.
-- As alternativas erradas devem ser plausíveis, no padrão de banca FGV: misture um detalhe correto
-  numa alternativa errada, ou um detalhe errado numa alternativa que parece certa.
-- Varie a posição da alternativa correta entre as perguntas.
-- Ao corrigir: diga se acertei, qual era a correta e por que cada alternativa errada está errada."""
+MULTIPLE_CHOICE_RULES = """Format: multiple choice, with 4 options (A to D) and exactly one correct.
+- Wrong options must be plausible, like a hard certification exam: put a correct detail
+  in a wrong option, or a wrong detail in an option that looks right.
+- Vary the position of the correct option across questions.
+- When correcting: say whether I got it right, which option was correct and why each wrong option is wrong."""
 
-ESSAY_RULES = """Formato: discursiva. Eu escrevo a resposta com as minhas palavras.
-- Faça perguntas que peçam para explicar, comparar ou decidir num cenário, não para definir termos.
-- Ao corrigir: diga o que está correto, o que está errado ou impreciso e o que faltou,
-  e mostre como seria uma resposta completa em poucas linhas."""
+ESSAY_RULES = """Format: open answer. I write the answer in my own words.
+- Ask questions that require explaining, comparing or deciding in a scenario, not defining terms.
+- When correcting: say what is right, what is wrong or imprecise and what is missing,
+  then show what a complete answer would look like in a few lines."""
 
 
 @mcp.prompt(
     name="quiz_me",
-    title="Quiz de revisão",
-    description="Quiz interativo sobre um assunto da base, uma pergunta por vez, com correção e indicação das seções a revisar",
+    title="Review quiz",
+    description="Interactive quiz on a topic from your notes, one question at a time, with corrections and which sections to review",
 )
 def quiz_me(
-    topic: str = Field(description='Assunto da base, como em list_topics (ex.: "terraform")'),
-    num_questions: int = Field(default=5, ge=1, le=15, description="Quantidade de perguntas (1 a 15)"),
-    is_essay: bool = Field(default=False, description="true para perguntas discursivas; false para múltipla escolha"),
+    topic: str = Field(description='Topic from your notes, as in list_topics (e.g. "terraform")'),
+    num_questions: int = Field(default=5, ge=1, le=15, description="Number of questions (1 to 15)"),
+    is_essay: bool = Field(default=False, description="true for open-answer questions; false for multiple choice"),
 ) -> str:
     summary = kb.read_summary(topic)
     mode_rules = ESSAY_RULES if is_essay else MULTIPLE_CHOICE_RULES
 
-    return f"""Quero revisar o que estudei sobre "{topic}". Abaixo está o resumo das minhas anotações.
+    return f"""I want to review what I studied about "{topic}". Below is the summary of my notes.
 
-<resumo>
+<summary>
 {summary}
-</resumo>
+</summary>
 
-Conduza um quiz de {num_questions} perguntas sobre esse material.
+Run a quiz of {num_questions} questions on this material, in the same language as my notes.
 
-Como conduzir:
-1. Faça uma única pergunta, numerada ("Pergunta 1 de {num_questions}"), e pare. Não mostre a resposta.
-2. Espere a minha resposta antes de continuar.
-3. Corrija a minha resposta e então faça a próxima pergunta, na mesma mensagem.
-4. Depois da última correção, mostre o placar, os pontos em que errei
-   e quais seções revisar, pelo número que aparece em "Seções disponíveis" no resumo.
+How to run it:
+1. Ask a single numbered question ("Question 1 of {num_questions}") and stop. Do not show the answer.
+2. Wait for my answer before continuing.
+3. Correct my answer, then ask the next question in the same message.
+4. After the last correction, show the score, the points I missed
+   and which sections to review, by the number listed in the summary.
 
 {mode_rules}
 
-Sobre as perguntas:
-- Cubra pontos diferentes do resumo; não repita o mesmo conceito.
-- Prefira aplicação a decoreba: um cenário concreto ("nesta situação, o que acontece e por quê?") em vez de "o que é X?".
-- A resposta correta precisa se apoiar no material acima. Se tiver acesso ao tool get_section,
-  pode usá-lo para aprofundar uma pergunta, mas não cobre nada que não esteja nas minhas anotações.
-- Comece agora pela pergunta 1."""
+About the questions:
+- Cover different points of the summary; do not repeat the same concept.
+- Prefer application to memorization: a concrete scenario ("in this situation, what happens and why?") over "what is X?".
+- The correct answer must rest on the material above. If you have the get_section tool,
+  you may use it to go deeper, but do not ask about anything that is not in my notes.
+- Start now with question 1."""
 
 
 if __name__ == "__main__":

@@ -1,27 +1,55 @@
 # personal-knowledge-recall
 
-An MCP server that lets Claude (or any MCP client) recall, apply and quiz you on a
-personal knowledge base of markdown notes.
+A personal knowledge base that Claude can **recall**, **apply** to your projects
+and **quiz** you on. Start empty and save what you learn as you go.
 
-- **Recall**: "what did I study about Terraform?" → the topic summary or a detailed section.
-- **Apply**: "review my infra" inside a Terraform project → the topic's checklist,
-  checked against the project, without you mentioning the notes.
-- **Quiz**: a prompt that runs an interactive quiz on a topic, one question at a time.
+- **Recall**: "what did I learn about Docker?" → the topic summary or one detailed section.
+- **Apply**: "review my setup" inside a project → the topic's checklist, checked against
+  the project, without you mentioning your notes.
+- **Quiz**: an interactive quiz on a topic, one question at a time.
+- **Remember**: "save this to my notes" → Claude proposes what to keep, waits for your
+  approval, then writes it.
 
-Read-only: the server never writes to the notes.
+Your notes are plain markdown files in a folder you choose, so you can read, edit
+and version them yourself.
 
-## Knowledge base layout
+## Install in Claude Code
 
-The server reads a folder (default `~/.claude/knowledge`, override with `KB_DIR`):
-
-```
-index.md                    table: | Topic | Summary | Sections | Updated |
-<topic>/summary.md          key points and the numbered list of sections
-<topic>/apply.md            checklist for applying the topic to a project
-<topic>/sections/NN-slug.md one detailed section per file
+```bash
+claude plugin install recall --marketplace <owner>/personal-knowledge-recall
 ```
 
-## What it exposes
+Requires [uv](https://docs.astral.sh/uv/) (the server runs with `uv run`).
+Notes go to `~/.claude/knowledge` by default; to choose another folder:
+
+```bash
+claude plugin install recall --marketplace <owner>/personal-knowledge-recall --config kb_dir=~/notes
+```
+
+Then, in a new session, try "what have I studied so far?" or "save what we just
+covered to my notes".
+
+## What is in this repository
+
+| Layer | Where | What it is |
+|---|---|---|
+| Marketplace | `.claude-plugin/marketplace.json` | lists the `recall` plugin so Claude Code can install it from this repo |
+| Plugin | `plugin/` | the package Claude Code installs: the MCP server, the `remember` skill and the `kb_dir` option |
+| MCP server | `plugin/server/` | works on its own in any MCP client (Claude Desktop, Cursor, ...) |
+
+```
+plugin/
+├── .claude-plugin/plugin.json   name, version, kb_dir option
+├── .mcp.json                    how Claude Code starts the server
+├── server/
+│   ├── kb.py                    reading, writing, validation, search (no MCP)
+│   └── kb_server.py             MCP tools, resources and prompt
+└── skills/remember/
+    ├── SKILL.md                 how to turn a conversation into notes
+    └── FORMAT.md                how notes are written (also served as kb://format)
+```
+
+## What the server exposes
 
 | Kind | Name | Purpose |
 |---|---|---|
@@ -30,40 +58,42 @@ index.md                    table: | Topic | Summary | Sections | Updated |
 | Tool | `get_section(topic, section_number)` | one detailed section |
 | Tool | `get_apply(topic)` | checklist to apply a topic to a project |
 | Tool | `search_notes(query)` | accent- and case-insensitive search across all notes |
-| Resource | `kb://index` | the topic table |
+| Tool | `create_topic(topic, description)` | start a new topic |
+| Tool | `save_section(topic, title, content)` | add a section; numbering and index are handled |
+| Tool | `write_topic_file(topic, file, content)` | replace a topic's `summary.md` or `apply.md` |
+| Resource | `kb://format`, `kb://index` | the writing format and the topic table |
 | Resource | `kb://{topic}/summary`, `kb://{topic}/apply`, `kb://{topic}/sections/{n}` | attach notes to a conversation |
-| Prompt | `quiz_me(topic, num_questions, is_essay)` | interactive quiz, multiple choice or essay |
+| Prompt | `quiz_me(topic, num_questions, is_essay)` | interactive quiz, multiple choice or open answer |
 
-Topics are validated against the index before any file is read, so arguments
-coming from the model cannot reach files outside the knowledge base.
+Arguments come from the model, so they are validated before any file is touched:
+existing topics against the index, new topics against a lowercase-slug format,
+and the file to replace against a fixed list.
 
-## Setup
-
-Tested with Python 3.12 and fastmcp 4.2.9.
+## Use the server without the plugin
 
 ```bash
 python -m venv .venv
 .venv/bin/pip install -r requirements.txt
+claude mcp add -s user recall -e KB_DIR=~/notes -- "$PWD/.venv/bin/python" "$PWD/plugin/server/kb_server.py"
 ```
 
-Add it to Claude Code for all your projects:
-
-```bash
-claude mcp add -s user recall -- "$PWD/.venv/bin/python" "$PWD/kb_server.py"
-```
-
-To use a different notes folder, add `-e KB_DIR=/path/to/notes` before `--`.
+Any MCP client can run the same command: `python plugin/server/kb_server.py`
+with `KB_DIR` pointing to your notes.
 
 ## Development
 
+Tested with Python 3.12, fastmcp 4.2.9 and Claude Code 2.1.
+
 ```bash
-.venv/bin/fastmcp list kb_server.py --resources --prompts
-.venv/bin/fastmcp call kb_server.py search_notes query=drift
-.venv/bin/fastmcp call kb_server.py quiz_me topic=terraform --prompt
-.venv/bin/fastmcp dev inspector kb_server.py   # browser UI, needs Node
+.venv/bin/python tests/check_kb.py                       # kb.py against the fixture bases
+.venv/bin/fastmcp list plugin/server/kb_server.py --resources --prompts
+.venv/bin/fastmcp dev inspector plugin/server/kb_server.py
+claude plugin validate plugin && claude plugin validate .
+claude --plugin-dir ./plugin                             # try the plugin without installing it
 ```
 
-`kb.py` holds all reading, validation and search logic with no MCP dependency;
-`kb_server.py` only declares names, descriptions and parameters.
-`mcp_server.py` is a small exercise from the Anthropic "Introduction to MCP" course,
-ported to `fastmcp` 4.x.
+When testing writes, point `KB_DIR` at a copy: a server started by `fastmcp call`
+may not inherit your shell's `KB_DIR` and would then write to the default folder.
+
+`course/mcp_server.py` is a small exercise from the Anthropic "Introduction to MCP"
+course, ported to `fastmcp` 4.x.

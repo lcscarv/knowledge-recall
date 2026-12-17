@@ -1,0 +1,14 @@
+{
+  "name": "personal-knowledge-recall",
+  "description": "The recall plugin: a personal knowledge base for Claude Code.",
+  "owner": {
+    "name": "Lucas Carvalho"
+  },
+  "plugins": [
+    {
+      "name": "recall",
+      "source": "./plugin",
+      "description": "A personal knowledge base Claude can recall, apply to your projects and quiz you on."
+    }
+  ]
+}

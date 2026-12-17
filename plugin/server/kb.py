@@ -13,7 +13,11 @@ import unicodedata
 from datetime import date
 from pathlib import Path
 
-KB_DIR = Path(os.environ.get("KB_DIR", Path.home() / ".claude" / "knowledge"))
+# expanduser: the plugin passes its kb_dir option as text, e.g. "~/.claude/knowledge".
+KB_DIR = Path(os.environ.get("KB_DIR") or Path.home() / ".claude" / "knowledge").expanduser()
+
+# The writing format lives with the skill that follows it; the server exposes the same file.
+FORMAT_FILE = Path(__file__).resolve().parent.parent / "skills" / "remember" / "FORMAT.md"
 
 MIN_TERM_LENGTH = 3
 MAX_RESULTS = 20
@@ -65,7 +69,13 @@ def validate_topic(topic: str) -> None:
 
 def read_index() -> str:
     index_file = KB_DIR / "index.md"
+    if not index_file.exists():
+        return "The knowledge base is empty: no topics saved yet."
     return index_file.read_text(encoding="utf-8")
+
+
+def read_format() -> str:
+    return FORMAT_FILE.read_text(encoding="utf-8")
 
 
 def read_summary(topic: str) -> str:
