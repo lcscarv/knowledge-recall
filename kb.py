@@ -16,17 +16,18 @@ MAX_RESULTS = 20
 
 def list_topics() -> list[dict]:
     index_file = KB_DIR / "index.md"
+    if not index_file.exists():
+        return []  # a new user's base: nothing saved yet
 
     lines = index_file.read_text(encoding="utf-8").splitlines()
     table_rows = [
         line
         for line in lines
-        if line.startswith("|")
-        and not line.startswith("|---")
-        and not line.startswith("| Assunto")
+        if line.startswith("|") and not line.startswith("|---")
     ]
     topic_list = []
-    for line in table_rows:
+    # The first row is the header, whatever language it is written in.
+    for line in table_rows[1:]:
         split_line = line.split("|")
         topic_list.append(
             {
