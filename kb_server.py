@@ -11,7 +11,7 @@ import kb
 # Clients may load tools on demand and show only their names up front;
 # the server instructions stay visible, so they carry the "when to use" signal.
 mcp = FastMCP(
-    "KnowledgeBaseMCP",
+    "recall",
     instructions="""The user's personal study notes (in Portuguese): topics they already studied, such as Terraform, AWS, Kubernetes, RAG, agents and MCP.
 Use these tools whenever the user asks to recall, review or look up something they studied or noted ("o que eu estudei", "onde anotei", "me lembra"),
 instead of answering from general knowledge or reading files directly.
