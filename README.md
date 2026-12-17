@@ -31,6 +31,24 @@ claude plugin install recall --marketplace lcscarv/knowledge-recall --config kb_
 Then, in a new session, try "what have I studied so far?" or "save what we just
 covered to my notes".
 
+## The notes page
+
+Ask "open my notes page" to see the whole base in one self-contained HTML page:
+a topic list, each topic's key points, collapsible sections with their sources,
+a "recheck" badge on sections verified more than 180 days ago, the project
+checklist with checkboxes, and search across everything. Labels come in English
+or Portuguese, matching your notes.
+
+- The page is written to `<your notes folder>/.viewer/notes.html`.
+- Where your client can publish artifacts (Claude Code with claude.ai artifacts),
+  Claude offers to keep it as a private artifact. The URL is remembered, and every
+  time you save notes the same artifact is updated.
+- Elsewhere, Claude opens the file in your browser.
+- Link to a topic or section with `#<topic>` or `#<topic>--<NN>`, e.g. `#docker--02`.
+
+The page loads its markdown renderer and fonts from public CDNs; your notes are
+embedded in the file itself.
+
 ## What is in this repository
 
 | Layer | Where | What it is |
