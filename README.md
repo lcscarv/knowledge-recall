@@ -9,6 +9,8 @@ and **quiz** you on. Start empty and save what you learn as you go.
 - **Quiz**: an interactive quiz on a topic, one question at a time.
 - **Remember**: "save this to my notes" → Claude proposes what to keep, waits for your
   approval, then writes it.
+- **Browse**: "open my notes page" → one HTML page with every topic, collapsible sections,
+  project checklists and search; kept up to date as an artifact when your client can publish one.
 
 Your notes are plain markdown files in a folder you choose, so you can read, edit
 and version them yourself.
@@ -34,7 +36,7 @@ covered to my notes".
 | Layer | Where | What it is |
 |---|---|---|
 | Marketplace | `.claude-plugin/marketplace.json` | lists the `recall` plugin so Claude Code can install it from this repo |
-| Plugin | `plugin/` | the package Claude Code installs: the MCP server, the `remember` skill and the `kb_dir` option |
+| Plugin | `plugin/` | the package Claude Code installs: the MCP server, the `remember` and `notes-page` skills and the `kb_dir` option |
 | MCP server | `plugin/server/` | works on its own in any MCP client (Claude Desktop, Cursor, ...) |
 
 ```
@@ -43,10 +45,13 @@ plugin/
 ├── .mcp.json                    how Claude Code starts the server
 ├── server/
 │   ├── kb.py                    reading, writing, validation, search (no MCP)
+│   ├── viewer.py                builds the notes page (no MCP)
 │   └── kb_server.py             MCP tools, resources and prompt
-└── skills/remember/
-    ├── SKILL.md                 how to turn a conversation into notes
-    └── FORMAT.md                how notes are written (also served as kb://format)
+└── skills/
+    ├── remember/
+    │   ├── SKILL.md             how to turn a conversation into notes
+    │   └── FORMAT.md            how notes are written (also served as kb://format)
+    └── notes-page/SKILL.md      how to build, open or publish the notes page
 ```
 
 ## What the server exposes
@@ -61,6 +66,7 @@ plugin/
 | Tool | `create_topic(topic, description)` | start a new topic |
 | Tool | `save_section(topic, title, content)` | add a section; numbering and index are handled |
 | Tool | `write_topic_file(topic, file, content)` | replace a topic's `summary.md` or `apply.md` |
+| Tool | `build_notes_page(language, artifact_url)` | write `.viewer/notes.html` with the whole base; remembers where it was published |
 | Resource | `kb://format`, `kb://index` | the writing format and the topic table |
 | Resource | `kb://{topic}/summary`, `kb://{topic}/apply`, `kb://{topic}/sections/{n}` | attach notes to a conversation |
 | Prompt | `quiz_me(topic, num_questions, is_essay)` | interactive quiz, multiple choice or open answer |

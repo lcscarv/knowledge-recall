@@ -47,7 +47,11 @@ structure, what goes in and what stays out.
      numbers just returned and its key points include what changed;
    - `write_topic_file` with `apply` when there are new verifiable items.
 
-7. **Confirm** with the topics and section numbers written, and how to use them:
+7. **Refresh the notes page** if the user has one: call `build_notes_page`, and
+   if it returns an `artifact_url`, follow the `notes-page` skill to republish
+   it there. A page that lags behind the notes stops being trusted.
+
+8. **Confirm** with the topics and section numbers written, and how to use them:
    ask "what did I learn about <topic>?" or run the `quiz_me` prompt.
 
 ## When there is nothing durable

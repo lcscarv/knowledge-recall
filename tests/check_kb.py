@@ -3,6 +3,8 @@
 Run from the repo root:  .venv/bin/python tests/check_kb.py
 """
 
+import json
+import re
 import shutil
 import sys
 import tempfile
@@ -14,6 +16,7 @@ FIXTURES = ROOT / "tests" / "fixtures"
 sys.path.insert(0, str(ROOT / "plugin" / "server"))
 
 import kb  # noqa: E402
+import viewer  # noqa: E402
 
 results = []
 
@@ -243,6 +246,65 @@ check(
 check(
     "write_topic_file rejects empty content",
     on_copy("en-kb", error_of(lambda: kb.write_topic_file("docker", "apply", "  "), "The content of apply.md cannot be empty")),
+    True,
+)
+
+
+# --- notes page ---
+
+
+def page_data(base, language="en"):
+    """Build the page and return the JSON it embeds, plus the full html."""
+    html = viewer.build_page(language).read_text(encoding="utf-8")
+    raw = re.search(r'id="kb-data"[^>]*>(.*?)</script>', html, re.S).group(1)
+    return json.loads(raw), html
+
+
+def page_summary(base):
+    data, html = page_data(base)
+    topic = data["topics"][0]
+    return (
+        [t["slug"] for t in data["topics"]],
+        [s["id"] for s in topic["sections"]],
+        "## Sections" in topic["summary"],
+        "## Key points" in topic["summary"],
+        re.findall(r"__[A-Z_]+__", html),
+    )
+
+
+check(
+    "build_notes_page lists topics and sections, drops the summary's section list",
+    on_copy("en-kb", page_summary),
+    (["docker"], ["01", "02"], False, True, []),
+)
+check(
+    "build_notes_page drops a section list under a heading in another language",
+    on_copy("pt-kb", lambda base: "Seções disponíveis" in page_data(base, "pt")[0]["topics"][0]["summary"]),
+    False,
+)
+check(
+    "build_notes_page uses the chosen language for labels",
+    on_copy("pt-kb", lambda base: (page_data(base, "pt")[0]["labels"]["sections"], "<title>Base de Estudos" in page_data(base, "pt")[1])),
+    ("Seções", True),
+)
+check(
+    "build_notes_page works on an empty base",
+    on_copy(None, lambda base: page_data(base)[0]["topics"]),
+    [],
+)
+check(
+    "build_notes_page escapes </script> inside notes",
+    on_copy("en-kb", lambda base: (kb.save_section("docker", "Tags", "Avoid </script> in notes."), page_data(base)[0]["topics"][0]["sections"][-1]["body"])[1]),
+    "Avoid </script> in notes.",
+)
+check(
+    "artifact url is stored and read back",
+    on_copy("en-kb", lambda base: (viewer.save_artifact_url("https://claude.ai/artifact/abc"), viewer.artifact_url())[1]),
+    "https://claude.ai/artifact/abc",
+)
+check(
+    "artifact url rejects anything but a single https url",
+    on_copy("en-kb", error_of(lambda: viewer.save_artifact_url("javascript:alert(1)"), "artifact_url must be")),
     True,
 )
 

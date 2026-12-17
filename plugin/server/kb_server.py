@@ -9,6 +9,7 @@ from fastmcp import FastMCP
 from pydantic import Field
 
 import kb
+import viewer
 
 # Clients may load tools on demand and show only their names up front;
 # the server instructions stay visible, so they carry the "when to use" signal.
@@ -22,6 +23,7 @@ When the user works in a project whose technology matches a topic (e.g. *.tf fil
 and asks for a review, audit or setup, call get_apply for that topic and check the project against it.
 To save something new, write only after the user approved the exact content: create_topic for a new subject,
 save_section for each idea, then write_topic_file to keep summary.md and apply.md in sync.
+To browse the notes as a page, call build_notes_page.
 The format to follow is in the kb://format resource. If list_topics returns nothing, the base is empty:
 offer to start it by saving what the user is learning.""",
 )
@@ -167,6 +169,29 @@ def write_topic_file(
     content: str = Field(description="The complete new file content in markdown"),
 ) -> dict:
     return kb.write_topic_file(topic, file, content)
+
+
+@mcp.tool(
+    name="build_notes_page",
+    description="""Build a single-file HTML page with the whole knowledge base (topics, key points,
+collapsible sections, project checklists, search) at <knowledge base>/.viewer/notes.html.
+Use when the user wants to browse or share their notes as a page, and after saving notes
+if they already have one (artifact_url set). Returns the file path, the topic count and the
+URL the page was published at before, if any. Pass artifact_url after publishing the page
+to remember where it lives.""",
+    annotations={"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True},
+)
+def build_notes_page(
+    language: Literal["en", "pt"] = Field(
+        default="en", description="Language of the page's labels: match the language the notes are written in"
+    ),
+    artifact_url: str | None = Field(
+        default=None, description="https URL where the page was just published, to store for next time"
+    ),
+) -> dict:
+    url = viewer.save_artifact_url(artifact_url) if artifact_url else viewer.artifact_url()
+    path = viewer.build_page(language)
+    return {"path": str(path), "topics": len(kb.list_topics()), "artifact_url": url}
 
 
 @mcp.resource(
