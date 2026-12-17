@@ -18,14 +18,14 @@ and version them yourself.
 ## Install in Claude Code
 
 ```bash
-claude plugin install recall --marketplace <owner>/personal-knowledge-recall
+claude plugin install recall --marketplace lcscarv/personal-knowledge-recall
 ```
 
 Requires [uv](https://docs.astral.sh/uv/) (the server runs with `uv run`).
 Notes go to `~/.claude/knowledge` by default; to choose another folder:
 
 ```bash
-claude plugin install recall --marketplace <owner>/personal-knowledge-recall --config kb_dir=~/notes
+claude plugin install recall --marketplace lcscarv/personal-knowledge-recall --config kb_dir=~/notes
 ```
 
 Then, in a new session, try "what have I studied so far?" or "save what we just
@@ -77,23 +77,26 @@ and the file to replace against a fixed list.
 
 ## Use the server without the plugin
 
+`kb_server.py` declares its own dependencies (PEP 723) and pins them in
+`kb_server.py.lock`, so `uv` runs it with no setup:
+
 ```bash
-python -m venv .venv
-.venv/bin/pip install -r requirements.txt
-claude mcp add -s user recall -e KB_DIR=~/notes -- "$PWD/.venv/bin/python" "$PWD/plugin/server/kb_server.py"
+claude mcp add -s user recall -e KB_DIR=~/notes -- uv run --quiet --script "$PWD/plugin/server/kb_server.py"
 ```
 
-Any MCP client can run the same command: `python plugin/server/kb_server.py`
-with `KB_DIR` pointing to your notes.
+Any MCP client can use the same command, with `KB_DIR` pointing to your notes.
 
 ## Development
 
-Tested with Python 3.12, fastmcp 4.2.9 and Claude Code 2.1.
+Tested with Python 3.12, fastmcp 4.2.9 and Claude Code 2.1. The fastmcp version is pinned in two
+places, `pyproject.toml` (development) and the header of `kb_server.py` (runtime): change both,
+then run `uv lock` and `uv lock --script plugin/server/kb_server.py`.
 
 ```bash
-.venv/bin/python tests/check_kb.py                       # kb.py against the fixture bases
-.venv/bin/fastmcp list plugin/server/kb_server.py --resources --prompts
-.venv/bin/fastmcp dev inspector plugin/server/kb_server.py
+uv sync                                                  # dev environment in .venv
+uv run python tests/check_kb.py                          # kb.py against the fixture bases
+uv run fastmcp list plugin/server/kb_server.py --resources --prompts
+uv run fastmcp dev inspector plugin/server/kb_server.py
 claude plugin validate plugin && claude plugin validate .
 claude --plugin-dir ./plugin                             # try the plugin without installing it
 ```

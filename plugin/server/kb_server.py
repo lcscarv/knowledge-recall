@@ -1,3 +1,7 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["fastmcp==4.2.9"]
+# ///
 """MCP layer for the knowledge base: names, descriptions and parameters only.
 
 All reading, writing, validation and search logic lives in kb.py.
