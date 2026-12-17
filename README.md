@@ -18,14 +18,14 @@ and version them yourself.
 ## Install in Claude Code
 
 ```bash
-claude plugin install recall --marketplace lcscarv/personal-knowledge-recall
+claude plugin install recall --marketplace lcscarv/knowledge-recall
 ```
 
 Requires [uv](https://docs.astral.sh/uv/) (the server runs with `uv run`).
 Notes go to `~/.claude/knowledge` by default; to choose another folder:
 
 ```bash
-claude plugin install recall --marketplace lcscarv/personal-knowledge-recall --config kb_dir=~/notes
+claude plugin install recall --marketplace lcscarv/knowledge-recall --config kb_dir=~/notes
 ```
 
 Then, in a new session, try "what have I studied so far?" or "save what we just
