@@ -1,17 +1,32 @@
-"""Read-only access to the personal study knowledge base.
+"""Access to the personal study knowledge base: read, search and write.
 
 Pure Python, no MCP: kb_server.py exposes these functions as tools and resources.
-Every function that takes a topic validates it first, so callers don't have to.
+Every function that takes a topic validates it first, so callers don't have to:
+existing topics against the index, new topics against the slug format.
+Bookkeeping (file names, numbering, the index table, dates) is done here in code,
+never left to the model.
 """
 
 import os
+import re
 import unicodedata
+from datetime import date
 from pathlib import Path
 
 KB_DIR = Path(os.environ.get("KB_DIR", Path.home() / ".claude" / "knowledge"))
 
 MIN_TERM_LENGTH = 3
 MAX_RESULTS = 20
+MAX_SLUG_LENGTH = 50
+
+# Lowercase words joined by single hyphens: no dots, slashes, spaces or uppercase.
+SLUG_RE = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+
+INDEX_TEMPLATE = """# Knowledge base
+
+| Topic | Summary | Sections | Updated |
+|---|---|---|---|
+"""
 
 
 def list_topics() -> list[dict]:
@@ -105,6 +120,88 @@ def search(query: str) -> dict:
                 )
 
     return {"total_matches": len(matches), "results": matches[:MAX_RESULTS]}
+
+
+def create_topic(topic: str, description: str) -> dict:
+    _validate_new_slug(topic)
+    description = _validate_table_cell(description, "description")
+
+    existing = [t["topic"] for t in list_topics()]
+    topic_dir = KB_DIR / topic
+    if topic in existing or topic_dir.exists():
+        raise ValueError(
+            f"Topic '{topic}' already exists. Use save_section to add content to it."
+        )
+
+    index_file = KB_DIR / "index.md"
+    if not index_file.exists():
+        KB_DIR.mkdir(parents=True, exist_ok=True)
+        index_file.write_text(INDEX_TEMPLATE, encoding="utf-8")
+
+    title = topic.replace("-", " ").capitalize()
+    (topic_dir / "sections").mkdir(parents=True)
+    (topic_dir / "summary.md").write_text(f"# {title}\n\n{description}\n", encoding="utf-8")
+    (topic_dir / "apply.md").write_text(f"# {title}\n", encoding="utf-8")
+
+    index_text = index_file.read_text(encoding="utf-8")
+    if not index_text.endswith("\n"):
+        index_text += "\n"
+    index_text += f"| {topic} | {description} | 0 | {date.today().isoformat()} |\n"
+    index_file.write_text(index_text, encoding="utf-8")
+
+    return {
+        "topic": topic,
+        "created": ["summary.md", "apply.md", "sections/"],
+        "next": "Add content with save_section; replace the starter summary.md "
+        "and apply.md with write_topic_file.",
+    }
+
+
+def _validate_new_slug(topic: str) -> None:
+    if len(topic) > MAX_SLUG_LENGTH or not SLUG_RE.fullmatch(topic):
+        raise ValueError(
+            f"Invalid topic name '{topic}': use lowercase letters, digits and single "
+            f"hyphens, up to {MAX_SLUG_LENGTH} characters (e.g. 'aws-networking')."
+        )
+
+
+def _validate_table_cell(text: str, field: str) -> str:
+    """Text that goes into a row of the index table: one line, no column separator."""
+    text = text.strip()
+    if not text:
+        raise ValueError(f"The {field} cannot be empty.")
+    if "|" in text or "\n" in text or "\r" in text:
+        raise ValueError(
+            f"The {field} must be a single line without '|': it is stored in a "
+            "markdown table, where those characters would break the row."
+        )
+    return text
+
+
+def _slugify(title: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", _normalize(title)).strip("-")
+    slug = slug[:MAX_SLUG_LENGTH].rstrip("-")
+    if not slug:
+        raise ValueError(f"Title '{title}' has no letters or digits to build a file name from.")
+    return slug
+
+
+def _update_index_row(topic: str) -> None:
+    """Set the topic's section count from disk and its date to today."""
+    index_file = KB_DIR / "index.md"
+    section_count = len(list((KB_DIR / topic / "sections").glob("*.md")))
+    today = date.today().isoformat()
+
+    lines = index_file.read_text(encoding="utf-8").splitlines()
+    for i, line in enumerate(lines):
+        cells = line.split("|")
+        if line.startswith("|") and len(cells) >= 6 and cells[1].strip() == topic:
+            lines[i] = f"| {topic} | {cells[2].strip()} | {section_count} | {today} |"
+            break
+    else:
+        raise ValueError(f"Topic '{topic}' has no row in index.md.")
+
+    index_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def _normalize(text: str) -> str:

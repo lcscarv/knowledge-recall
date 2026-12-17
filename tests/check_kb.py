@@ -3,7 +3,10 @@
 Run from the repo root:  .venv/bin/python tests/check_kb.py
 """
 
+import shutil
 import sys
+import tempfile
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -61,6 +64,110 @@ check(
     "search on English base",
     with_kb("en-kb", lambda: kb.search("volume")["total_matches"]),
     3,  # summary.md (2 lines) + sections/02-volumes.md; index.md is not searched
+)
+
+# --- Writing: always on a temporary copy, never on the fixtures ---------------
+
+TODAY = date.today().isoformat()
+
+
+def on_copy(folder, fn):
+    """Run fn against a fresh temporary copy of a fixture base (or a missing base)."""
+
+    def run():
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "kb"
+            if folder:
+                shutil.copytree(FIXTURES / folder, target)
+            kb.KB_DIR = target
+            return fn(target)
+
+    return run
+
+
+def create_in_missing_base(base):
+    kb.create_topic("aws-networking", "VPC, subnets and routes")
+    return (
+        (base / "index.md").exists(),
+        (base / "aws-networking" / "summary.md").exists(),
+        (base / "aws-networking" / "apply.md").exists(),
+        (base / "aws-networking" / "sections").is_dir(),
+        kb.list_topics(),
+    )
+
+
+check(
+    "create_topic in a missing base creates index and files",
+    on_copy(None, create_in_missing_base),
+    (True, True, True, True, [{"topic": "aws-networking", "summary": "VPC, subnets and routes", "sections": 0, "updated_at": TODAY}]),
+)
+check(
+    "create_topic appends to an existing index",
+    on_copy("en-kb", lambda base: (kb.create_topic("k8s", "Pods"), [t["topic"] for t in kb.list_topics()])[1]),
+    ["docker", "k8s"],
+)
+check(
+    "new topic is readable right away",
+    on_copy("en-kb", lambda base: (kb.create_topic("k8s", "Pods"), kb.read_summary("k8s"))[1]),
+    "# K8s\n\nPods\n",
+)
+
+
+def error_of(fn, prefix):
+    """True if fn raises a ValueError starting with prefix; otherwise what happened."""
+
+    def run(base):
+        try:
+            fn()
+        except ValueError as e:
+            return True if str(e).startswith(prefix) else str(e)
+        return "no error"
+
+    return run
+
+
+for bad in ["../x", "Docker", "a b", ".viewer", "a--b", "-a", "a/b", "x" * 51, ""]:
+    check(
+        f"create_topic rejects name {bad[:12]!r}",
+        on_copy("en-kb", error_of(lambda bad=bad: kb.create_topic(bad, "desc"), f"Invalid topic name '{bad}'")),
+        True,
+    )
+
+check(
+    "create_topic rejects an existing topic",
+    on_copy("en-kb", error_of(lambda: kb.create_topic("docker", "again"), "Topic 'docker' already exists")),
+    True,
+)
+for bad_desc, label in [("a | b", "pipe"), ("line1\nline2", "newline"), ("   ", "empty")]:
+    check(
+        f"create_topic rejects description with {label}",
+        on_copy("en-kb", error_of(
+            lambda d=bad_desc: kb.create_topic("k8s", d),
+            "The description cannot be empty" if label == "empty" else "The description must be a single line",
+        )),
+        True,
+    )
+check(
+    "rejected create_topic leaves no folder behind",
+    on_copy("en-kb", lambda base: (error_of(lambda: kb.create_topic("k8s", "a | b"), "")(base), (base / "k8s").exists())[1]),
+    False,
+)
+
+# Helpers
+check("slugify strips accents and symbols", lambda: kb._slugify("Lendo o plan: a fundo! (versão 2)"), "lendo-o-plan-a-fundo-versao-2")
+check("slugify caps length", lambda: len(kb._slugify("palavra " * 20)) <= kb.MAX_SLUG_LENGTH, True)
+
+
+def recount_after_new_file(base):
+    (base / "docker" / "sections" / "03-networks.md").write_text("# Networks\n", encoding="utf-8")
+    kb._update_index_row("docker")
+    return kb.list_topics()[0], (base / "index.md").read_text(encoding="utf-8").startswith("# Knowledge base")
+
+
+check(
+    "_update_index_row recounts from disk and keeps the rest of the index",
+    on_copy("en-kb", recount_after_new_file),
+    ({"topic": "docker", "summary": "Images, layers and volumes", "sections": 3, "updated_at": TODAY}, True),
 )
 
 print(f"\n{sum(results)}/{len(results)} passed")
