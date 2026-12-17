@@ -12,11 +12,12 @@ from pathlib import Path
 
 import kb
 
+PAGE_TITLE = "Knowledge Recall"  # a name, the same in every language
 STALE_DAYS = 180  # sections verified longer ago than this get a "recheck" badge
 
 LABELS = {
     "en": {
-        "title": "Study notes", "search": "Search everything", "searchAria": "Search the notes",
+        "title": PAGE_TITLE, "search": "Search everything", "searchAria": "Search the notes",
         "theme": "Switch light or dark theme", "topics": "Topics", "topicsLower": "topics",
         "builtOn": "Built on", "allTopics": "All topics", "toRecheck": "to recheck", "section": "section",
         "sources": "Sources", "empty": "The knowledge base is empty. Ask Claude to save what you are learning.",
@@ -28,7 +29,7 @@ LABELS = {
         "results": "results", "noResults": "Nothing in your notes with this term.",
     },
     "pt": {
-        "title": "Base de Estudos", "search": "Buscar em tudo", "searchAria": "Buscar na base",
+        "title": PAGE_TITLE, "search": "Buscar em tudo", "searchAria": "Buscar na base",
         "theme": "Alternar tema claro ou escuro", "topics": "Assuntos", "topicsLower": "assuntos",
         "builtOn": "Gerado em", "allTopics": "Todos os assuntos", "toRecheck": "a verificar", "section": "seção",
         "sources": "Fontes", "empty": "A base está vazia. Peça ao Claude para salvar o que você está estudando.",
@@ -150,7 +151,7 @@ TEMPLATE = r"""<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>__TITLE__</title>
-<meta name="claude:search" content="A personal study notebook: every topic the owner studied, as a grid of topic cards, and for each topic its key points, collapsible detailed sections with sources and freshness badges, and a project checklist with checkboxes. Light notebook look with a sky-blue band and a light/dark switch; searchable. Also known as a knowledge base, study notes or wiki.">
+<meta name="claude:search" content="Knowledge Recall, a personal study notebook: every topic the owner studied, as a grid of topic cards, and for each topic its key points, collapsible detailed sections with sources and freshness badges, and a project checklist with checkboxes. Light notebook look with a sky-blue band and a light/dark switch; searchable. Also known as a knowledge base, study notes or wiki.">
 <script>try{var t=localStorage.getItem("kb-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap">

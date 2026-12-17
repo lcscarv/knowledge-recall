@@ -284,7 +284,7 @@ check(
 )
 check(
     "build_notes_page uses the chosen language for labels",
-    on_copy("pt-kb", lambda base: (page_data(base, "pt")[0]["labels"]["sections"], "<title>Base de Estudos" in page_data(base, "pt")[1])),
+    on_copy("pt-kb", lambda base: (page_data(base, "pt")[0]["labels"]["sections"], "<title>Knowledge Recall" in page_data(base, "pt")[1])),
     ("Seções", True),
 )
 check(
