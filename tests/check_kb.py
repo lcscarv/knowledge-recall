@@ -267,15 +267,15 @@ def page_summary(base):
         [t["slug"] for t in data["topics"]],
         [s["id"] for s in topic["sections"]],
         "## Sections" in topic["summary"],
-        "## Key points" in topic["summary"],
+        (topic["lead"].startswith("Packages an application"), "## Key points" in topic["summary"], "built in layers" in topic["summary"]),
         re.findall(r"__[A-Z_]+__", html),
     )
 
 
 check(
-    "build_notes_page lists topics and sections, drops the summary's section list",
+    "build_notes_page lists topics and sections, splits the lead and drops the section list",
     on_copy("en-kb", page_summary),
-    (["docker"], ["01", "02"], False, True, []),
+    (["docker"], ["01", "02"], False, (True, False, True), []),
 )
 check(
     "build_notes_page drops a section list under a heading in another language",
