@@ -157,6 +157,70 @@ def create_topic(topic: str, description: str) -> dict:
     }
 
 
+def save_section(topic: str, title: str, content: str) -> dict:
+    validate_topic(topic)
+    title = _validate_single_line(title, "title")
+    content = _strip_leading_heading(content)
+    if not content:
+        raise ValueError("The section content cannot be empty.")
+
+    sections_dir = KB_DIR / topic / "sections"
+    sections_dir.mkdir(exist_ok=True)
+    # Highest existing number + 1, not count + 1: after a section is deleted,
+    # count + 1 would reuse a number that is still taken.
+    numbers = [
+        int(p.name.split("-")[0])
+        for p in sections_dir.glob("*.md")
+        if p.name.split("-")[0].isdigit()
+    ]
+    number = max(numbers, default=0) + 1
+    section_file = sections_dir / f"{number:02d}-{_slugify(title)}.md"
+    section_file.write_text(f"# {title}\n\n{content}\n", encoding="utf-8")
+    _update_index_row(topic)
+
+    return {
+        "topic": topic,
+        "section": number,
+        "file": f"sections/{section_file.name}",
+        "next": "Add this section to the list in summary.md with write_topic_file.",
+    }
+
+
+TOPIC_FILES = ("summary", "apply")
+
+
+def write_topic_file(topic: str, file: str, content: str) -> dict:
+    validate_topic(topic)
+    # The MCP layer restricts `file` with a Literal type; check again here so
+    # direct callers of kb.py get the same protection.
+    if file not in TOPIC_FILES:
+        raise ValueError(f"Invalid file '{file}'. Valid files are: {', '.join(TOPIC_FILES)}")
+    content = content.strip()
+    if not content:
+        raise ValueError(f"The content of {file}.md cannot be empty.")
+
+    (KB_DIR / topic / f"{file}.md").write_text(content + "\n", encoding="utf-8")
+    _update_index_row(topic)
+    return {"topic": topic, "file": f"{file}.md", "replaced": True}
+
+
+def _validate_single_line(text: str, field: str) -> str:
+    text = text.strip()
+    if not text:
+        raise ValueError(f"The {field} cannot be empty.")
+    if "\n" in text or "\r" in text:
+        raise ValueError(f"The {field} must be a single line.")
+    return text
+
+
+def _strip_leading_heading(content: str) -> str:
+    """The title heading is written by save_section; drop one the model already added."""
+    content = content.strip()
+    if content.startswith("# "):
+        content = content.split("\n", 1)[1].strip() if "\n" in content else ""
+    return content
+
+
 def _validate_new_slug(topic: str) -> None:
     if len(topic) > MAX_SLUG_LENGTH or not SLUG_RE.fullmatch(topic):
         raise ValueError(

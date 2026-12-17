@@ -1,7 +1,9 @@
 """MCP layer for the knowledge base: names, descriptions and parameters only.
 
-All reading, validation and search logic lives in kb.py.
+All reading, writing, validation and search logic lives in kb.py.
 """
+
+from typing import Literal
 
 from fastmcp import FastMCP
 from pydantic import Field
@@ -16,7 +18,9 @@ mcp = FastMCP(
 Use these tools whenever the user asks to recall, review or look up something they studied or noted ("o que eu estudei", "onde anotei", "me lembra"),
 instead of answering from general knowledge or reading files directly.
 When the user works in a project whose technology matches a topic (e.g. *.tf files -> terraform) and asks for a review, audit or setup,
-call get_apply for that topic and check the project against the checklist.""",
+call get_apply for that topic and check the project against the checklist.
+To save something new, write only after the user approved the exact content: create_topic for a new subject,
+save_section for each idea, then write_topic_file to keep summary.md and apply.md in sync.""",
 )
 
 
@@ -111,6 +115,63 @@ def search_notes(
     ),
 ) -> dict:
     return kb.search(query)
+
+
+TOPIC_PARAM = 'Topic identifier exactly as returned by list_topics (lowercase slug, e.g. "terraform")'
+
+
+@mcp.tool(
+    name="create_topic",
+    description="""Create a new, empty topic in the user's study knowledge base and add it to the index.
+Use only for a subject that has no topic yet (check list_topics first) and only after the user approved saving it.
+Creates a starter summary.md and apply.md; fill them with write_topic_file and add content with save_section.
+Fails if the topic already exists or the name is not a lowercase slug.""",
+    annotations={"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False},
+)
+def create_topic(
+    topic: str = Field(
+        description='New topic identifier: lowercase letters, digits and single hyphens, up to 50 characters (e.g. "aws-networking")'
+    ),
+    description: str = Field(
+        description="One-line summary shown in the topic index; no '|' and no line breaks"
+    ),
+) -> dict:
+    return kb.create_topic(topic, description)
+
+
+@mcp.tool(
+    name="save_section",
+    description="""Save one detailed section (one idea) to an existing topic of the user's study knowledge base.
+Use after the user approved the exact content to save. The section number, file name and index are handled for you.
+Returns the new section number; then update the section list in summary.md with write_topic_file.""",
+    annotations={"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False},
+)
+def save_section(
+    topic: str = Field(description=TOPIC_PARAM),
+    title: str = Field(description="Short section title, one line (e.g. 'Reading the plan in depth')"),
+    content: str = Field(
+        description="Section body in markdown, without the title heading: concept, why it matters, a short example, pitfalls"
+    ),
+) -> dict:
+    return kb.save_section(topic, title, content)
+
+
+@mcp.tool(
+    name="write_topic_file",
+    description="""Replace the whole summary.md or apply.md of an existing topic in the user's study knowledge base.
+Use to keep the summary's key points and numbered section list in sync after save_section,
+or to add checklist items to apply.md. Read the current file first (get_summary or get_apply)
+and send the full new content: anything left out is lost. Only after the user approved the change.""",
+    annotations={"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True},
+)
+def write_topic_file(
+    topic: str = Field(description=TOPIC_PARAM),
+    file: Literal["summary", "apply"] = Field(
+        description="Which file to replace: 'summary' (key points and section list) or 'apply' (project checklist)"
+    ),
+    content: str = Field(description="The complete new file content in markdown"),
+) -> dict:
+    return kb.write_topic_file(topic, file, content)
 
 
 @mcp.resource(

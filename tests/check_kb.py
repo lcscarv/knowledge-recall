@@ -170,5 +170,81 @@ check(
     ({"topic": "docker", "summary": "Images, layers and volumes", "sections": 3, "updated_at": TODAY}, True),
 )
 
+# save_section
+
+
+def save_on_docker(base):
+    result = kb.save_section("docker", "Redes e portas", "Containers talk over networks.")
+    return result["section"], result["file"], kb.read_section("docker", 3), kb.list_topics()[0]["sections"], kb.list_topics()[0]["updated_at"]
+
+
+check(
+    "save_section numbers after the highest, writes heading and updates index",
+    on_copy("en-kb", save_on_docker),
+    (3, "sections/03-redes-e-portas.md", "# Redes e portas\n\nContainers talk over networks.\n", 3, TODAY),
+)
+
+
+def save_after_deleting_first(base):
+    (base / "docker" / "sections" / "01-images-and-layers.md").unlink()
+    result = kb.save_section("docker", "Networks", "x")
+    return result["section"], kb.read_section("docker", 2).splitlines()[0], kb.list_topics()[0]["sections"]
+
+
+check(
+    "save_section after a deletion does not reuse a taken number",
+    on_copy("en-kb", save_after_deleting_first),
+    (3, "# Volumes", 2),
+)
+check(
+    "first section of a new topic is 01",
+    on_copy("en-kb", lambda base: (kb.create_topic("k8s", "Pods"), kb.save_section("k8s", "Pods", "x")["file"])[1]),
+    "sections/01-pods.md",
+)
+check(
+    "save_section drops a heading the model already wrote",
+    on_copy("en-kb", lambda base: (kb.save_section("docker", "Networks", "# Networks\n\nBody"), kb.read_section("docker", 3))[1]),
+    "# Networks\n\nBody\n",
+)
+check(
+    "save_section rejects an unknown topic",
+    on_copy("en-kb", error_of(lambda: kb.save_section("../x", "t", "c"), "Invalid topic '../x'")),
+    True,
+)
+check(
+    "save_section rejects a multi-line title",
+    on_copy("en-kb", error_of(lambda: kb.save_section("docker", "a\nb", "c"), "The title must be a single line")),
+    True,
+)
+check(
+    "save_section rejects empty content",
+    on_copy("en-kb", error_of(lambda: kb.save_section("docker", "t", "# only a heading"), "The section content cannot be empty")),
+    True,
+)
+
+# write_topic_file
+
+
+def rewrite_summary(base):
+    kb.write_topic_file("docker", "summary", "# Docker\n\nNew summary.")
+    return kb.read_summary("docker"), kb.list_topics()[0]["updated_at"]
+
+
+check(
+    "write_topic_file replaces summary and updates the date",
+    on_copy("en-kb", rewrite_summary),
+    ("# Docker\n\nNew summary.\n", TODAY),
+)
+check(
+    "write_topic_file rejects a file outside summary/apply",
+    on_copy("en-kb", error_of(lambda: kb.write_topic_file("docker", "../../x", "c"), "Invalid file '../../x'")),
+    True,
+)
+check(
+    "write_topic_file rejects empty content",
+    on_copy("en-kb", error_of(lambda: kb.write_topic_file("docker", "apply", "  "), "The content of apply.md cannot be empty")),
+    True,
+)
+
 print(f"\n{sum(results)}/{len(results)} passed")
 sys.exit(0 if all(results) else 1)
