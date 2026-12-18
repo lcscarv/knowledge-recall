@@ -182,6 +182,7 @@ button{font:inherit;color:inherit}
 .band{background:var(--sky);color:var(--on-sky);padding-top:clamp(32px,5vw,64px);padding-bottom:clamp(32px,5vw,64px)}
 .band h1{font-size:clamp(34px,5vw,52px);line-height:1.05}
 .band p{margin:12px 0 0;max-width:62ch;font-size:18px}
+.band code{font:16px "JetBrains Mono",ui-monospace,monospace;background:rgba(255,255,255,.35);padding:1px 6px;border-radius:5px}
 .band .back{color:inherit;font-weight:500;text-decoration:none;display:inline-block;margin-bottom:14px;opacity:.85}
 .stats{display:flex;flex-wrap:wrap;gap:12px 40px;margin-top:28px}
 @media(min-width:800px){.hero{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:40px}.hero .stats{margin-top:0}}
@@ -287,6 +288,9 @@ mark{background:light-dark(#ffe2c9,#5a2c08);color:inherit;border-radius:3px;padd
     return box.innerHTML;
   }
 
+  // One line of markdown (code, emphasis, links) without wrapping paragraphs.
+  const inline = (text) => window.marked && window.DOMPurify ? DOMPurify.sanitize(marked.parseInline(text)) : esc(text);
+
   const age = (iso) => iso ? Math.round((Date.parse(DATA.built) - Date.parse(iso)) / 86400000) : null;
   const isOld = (s) => !s.verified || age(s.verified) > DATA.staleDays;
   const oldCount = (t) => t.sections.filter(isOld).length;
@@ -328,7 +332,7 @@ mark{background:light-dark(#ffe2c9,#5a2c08);color:inherit;border-radius:3px;padd
     }).join("");
     main.innerHTML =
       '<div class="band pad"><div class="wrap"><a class="back" href="#">← ' + esc(L.allTopics) + "</a><h1>" + esc(t.title) + "</h1>" +
-      (t.lead ? "<p>" + esc(t.lead) + "</p>" : "") + "</div></div>" +
+      (t.lead ? "<p>" + inline(t.lead) + "</p>" : "") + "</div></div>" +
       '<div class="pad"><div class="wrap layout"><article>' +
       (t.summary ? '<section id="points"><h2>' + esc(L.keyPoints) + '</h2><div class="points prose">' + md(t.summary) + "</div></section>" : "") +
       (secs ? '<section><div class="head"><h2>' + esc(L.sections) + '</h2><button type="button" class="link" id="all">' + esc(L.openAll) + "</button></div>" + secs + "</section>" : "") +
