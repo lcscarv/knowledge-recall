@@ -11,7 +11,7 @@ import kb_server
 pytestmark = pytest.mark.anyio
 
 SKILLS = Path(__file__).resolve().parent.parent / "plugin" / "skills"
-NOT_TOOLS = {"artifact_url"}  # a field of build_notes_page's result
+NOT_TOOLS = {"artifact_url", "replace_with"}  # a result field of build_notes_page, a parameter of remove_tag
 
 
 async def test_every_tool_a_skill_names_exists_on_the_server(en_kb):

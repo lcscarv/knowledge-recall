@@ -141,3 +141,68 @@ def test_a_write_to_an_old_index_upgrades_every_row_and_leaves_malformed_ones(en
     assert lines[6] == "| docker | Images, layers and volumes | 2 | 2026-12-17 |  |"
     assert "| Bad Name | x | y | z |" in lines
     assert [t["topic"] for t in kb.list_topics()] == ["docker", "git"]
+
+
+# --- remove_tag ---
+
+
+def test_removing_an_unused_tag_writes_tags_md_without_it_and_keeps_history(en_kb):
+    result = kb.remove_tag("gcp")
+
+    assert result == {
+        "tag": "gcp",
+        "replaced_with": None,
+        "topics_changed": [],
+        "previous_version": result["previous_version"],
+    }
+    assert result["previous_version"].startswith(f".history/{kb.BASE_HISTORY}/tags-")
+    tags = [t["tag"] for t in kb.read_tags()]
+    assert "gcp" not in tags and "aws" in tags
+    assert (en_kb / "tags.md").read_text(encoding="utf-8").startswith("# Tags\n")  # the file's own text is kept
+
+
+def test_a_tag_in_use_is_refused_with_its_topics_and_nothing_changes(en_kb):
+    kb.set_topic_tags("docker", ["containers"])
+    index, tags = (en_kb / "index.md").read_bytes(), (en_kb / "tags.md").read_bytes()
+
+    with pytest.raises(ValueError, match="Tag 'containers' is used by: docker. Pass replace_with"):
+        kb.remove_tag("containers")
+    assert (en_kb / "index.md").read_bytes() == index
+    assert (en_kb / "tags.md").read_bytes() == tags
+
+
+def test_replace_with_moves_the_topics_without_repeating_a_tag_and_keeps_dates(en_kb):
+    kb.set_topic_tags("docker", ["containers", "devops"])
+    kb.create_topic("k8s", "Pods", ["infra", "containers"])
+    dates = {t["topic"]: t["updated_at"] for t in kb.list_topics()}
+
+    result = kb.remove_tag("containers", replace_with="infra")
+
+    assert result["topics_changed"] == ["docker", "k8s"]
+    assert {t["topic"]: t["tags"] for t in kb.list_topics()} == {"docker": ["infra", "devops"], "k8s": ["infra"]}
+    assert {t["topic"]: t["updated_at"] for t in kb.list_topics()} == dates
+    assert "containers" not in [t["tag"] for t in kb.read_tags()]
+
+
+def test_renaming_a_tag_is_add_then_remove_into_the_new_name(en_kb):
+    kb.set_topic_tags("docker", ["containers"])
+    kb.add_tag("oci", "Container images and runtimes")
+    kb.remove_tag("containers", replace_with="oci")
+    assert kb.list_topics()[0]["tags"] == ["oci"]
+
+
+@pytest.mark.parametrize(
+    ("tag", "replace_with", "error"),
+    [
+        ("cooking", None, "Unknown tag 'cooking'"),
+        ("containers", "containers", "different tag"),
+        ("containers", "kubernetes", "Unknown tag 'kubernetes' for replace_with"),
+    ],
+)
+def test_remove_tag_refuses_bad_names_and_writes_nothing(en_kb, tag, replace_with, error):
+    kb.set_topic_tags("docker", ["containers"])
+    index, tags = (en_kb / "index.md").read_bytes(), (en_kb / "tags.md").read_bytes()
+    with pytest.raises(ValueError, match=error):
+        kb.remove_tag(tag, replace_with)
+    assert (en_kb / "index.md").read_bytes() == index
+    assert (en_kb / "tags.md").read_bytes() == tags

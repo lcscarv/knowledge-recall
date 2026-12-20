@@ -41,6 +41,7 @@ WRITE_TOOLS = {
     "create_topic",
     "set_topic_tags",
     "add_tag",
+    "remove_tag",
     "save_section",
     "write_topic_file",
     "delete_section",

@@ -21,6 +21,7 @@ WRITE_TOOLS = {
     "create_topic",
     "set_topic_tags",
     "add_tag",
+    "remove_tag",
     "save_section",
     "write_topic_file",
     "delete_section",
@@ -111,6 +112,19 @@ async def test_tagging_through_the_server_and_filtering_by_tag(client):
     devops = (await client.call_tool("list_topics", {"tag": "devops"})).structured_content["result"]
     assert [t["topic"] for t in devops] == ["docker"]
     assert len((await client.call_tool("list_topics", {})).structured_content["result"]) == 2
+
+
+async def test_remove_tag_is_marked_destructive_and_moves_topics(client):
+    tool = next(t for t in await client.list_tools() if t.name == "remove_tag")
+    assert tool.annotations.destructive_hint is True
+    assert tool.input_schema["required"] == ["tag"]
+
+    await client.call_tool("set_topic_tags", {"topic": "docker", "tags": ["containers"]})
+    refused = await client.call_tool("remove_tag", {"tag": "containers"}, raise_on_error=False)
+    assert refused.is_error and "used by: docker" in refused.content[0].text
+    await client.call_tool("remove_tag", {"tag": "containers", "replace_with": "infra"})
+    topics = (await client.call_tool("list_topics", {})).structured_content["result"]
+    assert topics[0]["tags"] == ["infra"]
 
 
 async def test_normal_mode_instructions_say_to_ask_before_adding_a_tag(client):

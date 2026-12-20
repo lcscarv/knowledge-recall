@@ -21,9 +21,8 @@ structure, what goes in and what stays out.
    If `list_tags` returns `"source": "default"`, the user has never set up their
    tags. Before the proposal, show the starting list (each tag with its
    description, compactly) and ask whether to keep it as is or add tags that fit
-   what they study. Mention that removing or rewording tags is done in the
-   base's `tags.md` file, which is theirs to edit once the first topic is saved.
-   Ask this once; after the first save the source is `"base"`.
+   what they study, or remove ones they will not use (`remove_tag`, after the
+   first topic is saved). Ask this once; after the first save the source is `"base"`.
 
 2. **Gather the material.** Re-read the conversation (and any files the user
    pointed to) and list the concepts, decisions with their reasons, checklists,
@@ -68,14 +67,17 @@ structure, what goes in and what stays out.
 
 ## Correcting notes
 
-When the user asks to remove a section, retitle it, rename a topic or change its tags:
+When the user asks to remove a section, retitle it, rename a topic, change its tags,
+or remove, merge or rename a tag:
 
 1. Show exactly what changes: the section or topic, its current and new name, and
    the summary.md lines that will be updated. Wait for approval.
 2. Use `delete_section`, `rename_section`, `rename_topic` or `set_topic_tags`;
-   never move or delete files directly. Section numbers are never shifted: a deleted number stays unused.
+   for tags, `remove_tag` (with `replace_with` to move the topics that use it:
+   merging is removing into another tag, renaming is `add_tag` then `remove_tag`
+   into the new name). Never move or delete files directly. Section numbers are never shifted: a deleted number stays unused.
 3. Update the section list in `summary.md` with `write_topic_file` (not needed
-   for a change of tags).
+   for a change of tags). For a tag in use, step 1 lists the topics that move.
 4. For `rename_topic`, tell the user that links to the old name stop working and that
    checklist marks on the notes page reset.
 

@@ -226,6 +226,50 @@ def add_tag(tag: str, description: str) -> dict:
     return {"tag": tag, "description": description, "previous_version": previous}
 
 
+def remove_tag(tag: str, replace_with: str | None = None) -> dict:
+    """Remove a tag from the vocabulary. Topics that use it move to `replace_with`; without it, a tag
+    still in use is refused, so no topic silently loses its only tag."""
+    tag = tag.strip().lower()
+    replace_with = replace_with.strip().lower() if replace_with and replace_with.strip() else None
+    with _write_lock():
+        known = [t["tag"] for t in read_tags()]
+        if tag not in known:
+            raise ValueError(f"Unknown tag '{tag}'. Valid tags are: {', '.join(known)}.")
+        if replace_with == tag:
+            raise ValueError("replace_with must be a different tag than the one removed.")
+        if replace_with is not None and replace_with not in known:
+            raise ValueError(
+                f"Unknown tag '{replace_with}' for replace_with. Valid tags are: {', '.join(known)}. "
+                "Add it first with add_tag, after the user approved it."
+            )
+        using = [r["topic"] for r in list_topics() if tag in r["tags"]]
+        if using and replace_with is None:
+            raise ValueError(
+                f"Tag '{tag}' is used by: {', '.join(using)}. Pass replace_with to move these topics to "
+                "another tag, or change their tags with set_topic_tags first."
+            )
+
+        path = _ensure_tags_file()
+        # The index first: if the second write fails, topics already point at a valid tag,
+        # and the old tag only lingers in the vocabulary.
+        if using:
+            lines = (KB_DIR / "index.md").read_text(encoding="utf-8").splitlines()
+            for i, line in enumerate(lines):
+                row = _parse_row(line)
+                if row is not None and tag in row["tags"]:
+                    tags = list(dict.fromkeys(replace_with if t == tag else t for t in row["tags"]))
+                    lines[i] = _format_row({**row, "tags": tags})
+            _write_index(lines)
+        previous = _save_history(BASE_HISTORY, path, "tags")
+        kept = [
+            line
+            for line in path.read_text(encoding="utf-8").splitlines()
+            if not ((m := TAG_LINE_RE.fullmatch(line.strip())) and m.group(1) == tag)
+        ]
+        _atomic_write(path, "\n".join(kept) + "\n")
+    return {"tag": tag, "replaced_with": replace_with, "topics_changed": using, "previous_version": previous}
+
+
 def validate_topic(topic: str) -> None:
     topic_list = [t["topic"] for t in list_topics()]
     if topic not in topic_list:

@@ -89,6 +89,8 @@ two areas gets both (a RAG topic on AWS: `rag`, `aws`).
   `list_tags` reads it. The server refuses any other tag.
 - A tag names an area, not the topic itself: a Terraform topic is `iac`, not
   `terraform`. Add a new tag only when several topics could share it.
+- `add_tag` and `remove_tag` change the list; removing a tag in use moves its
+  topics to another tag, so no topic is left without one.
 - Tags are lowercase English slugs whatever language the notes are in: they are
   identifiers, like topic slugs.
 

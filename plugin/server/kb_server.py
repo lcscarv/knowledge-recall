@@ -32,6 +32,7 @@ WRITE_INSTRUCTIONS = """To save something new, write only after the user approve
 save_section for each idea, then write_topic_file to keep summary.md and apply.md in sync.
 Every topic needs 1 to 3 tags from list_tags. If no tag fits, or a tag is refused as unknown, ask the user
 whether to use an existing tag or add a new one; call add_tag only after they approved it.
+To remove, merge or rename a tag, use remove_tag (with replace_with for tags in use), also only after approval.
 To browse the notes as a page, call build_notes_page.
 The format to follow is in the kb://format resource. If list_topics returns nothing, the base is empty:
 offer to start it by saving what the user is learning."""
@@ -204,6 +205,27 @@ def add_tag(
     description: str = Field(description="One line saying what belongs under this tag"),
 ) -> dict:
     return kb.add_tag(tag, description)
+
+
+@mcp.tool(
+    name="remove_tag",
+    tags={"write"},
+    description="""Remove a tag from the user's tag vocabulary (tags.md in the knowledge base).
+Use only after the user approved it. A tag that topics still use is refused, listing those topics,
+unless replace_with names another existing tag: those topics then move to it (a topic that already
+has both keeps one). This also merges two tags, and renames one together with add_tag
+(add the new name, then remove the old one with replace_with set to the new name).
+The previous tags.md is kept in the knowledge base's .history folder; topics keep their Updated date.""",
+    annotations={"readOnlyHint": False, "destructiveHint": True, "idempotentHint": False},
+)
+def remove_tag(
+    tag: str = Field(description="The tag to remove, as listed by list_tags"),
+    replace_with: str | None = Field(
+        default=None,
+        description="An existing tag that the topics using the removed one move to; omit if no topic uses it",
+    ),
+) -> dict:
+    return kb.remove_tag(tag, replace_with)
 
 
 @mcp.tool(
