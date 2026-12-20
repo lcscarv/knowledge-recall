@@ -46,6 +46,8 @@ LABELS = {
         "footer": 'Ask Claude: "what did I learn about {topic}?" or run the quiz_me prompt.',
         "results": "results",
         "noResults": "Nothing in your notes with this term.",
+        "filterByTag": "Filter topics by tag",
+        "allTags": "All",
     },
     "pt": {
         "title": PAGE_TITLE,
@@ -76,6 +78,8 @@ LABELS = {
         "footer": 'Pergunte ao Claude: "o que eu estudei sobre {topic}?" ou rode o prompt quiz_me.',
         "results": "resultados",
         "noResults": "Nada na base com esse termo.",
+        "filterByTag": "Filtrar assuntos por tag",
+        "allTags": "Todos",
     },
 }
 
@@ -105,6 +109,7 @@ def build_page(language: str = "en") -> Path:
         "staleDays": STALE_DAYS,
         "lang": language,
         "labels": LABELS,
+        "tags": _tags_in_use(topics),
         "topics": topics,
     }
     payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
@@ -147,6 +152,17 @@ def save_artifact_url(url: str) -> str:
     return url
 
 
+def _tags_in_use(topics: list[dict]) -> list[dict]:
+    """The filters the page offers: tags some topic has, in the vocabulary's order.
+
+    A tag missing from the vocabulary (a hand-edited index) still gets a filter, at the end.
+    """
+    used = {tag for t in topics for tag in t["tags"]}
+    known = [t for t in kb.read_tags() if t["tag"] in used]
+    extra = sorted(used - {t["tag"] for t in known})
+    return known + [{"tag": tag, "description": ""} for tag in extra]
+
+
 def _load_topic(row: dict) -> dict | None:
     folder = kb.KB_DIR / row["topic"]
     summary_path = folder / "summary.md"
@@ -158,6 +174,7 @@ def _load_topic(row: dict) -> dict | None:
         "slug": row["topic"],
         "blurb": row["summary"],
         "updated": row["updated_at"],
+        "tags": row["tags"],
         "title": _first_heading(summary, row["topic"]),
         **_split_summary(_drop_section_list(_strip_heading(summary))),
         "apply": _strip_heading(apply_path.read_text(encoding="utf-8")) if apply_path.exists() else "",
@@ -261,6 +278,15 @@ button{font:inherit;color:inherit}
 .card p{margin:0;color:var(--muted);font-size:15px;flex:1}
 .card small{font-size:13px;color:var(--muted)}
 .card small em{font-style:normal;color:var(--accent);font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font:500 12px/1 Inter,system-ui,sans-serif;padding:5px 8px;border-radius:999px;background:var(--code);color:var(--muted)}
+.filters{display:flex;flex-wrap:wrap;gap:8px;padding-top:24px}
+.filter{min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--card);cursor:pointer;font-weight:500;font-size:14px}
+.filter:hover{border-color:var(--sky)}
+.filter[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.filter:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
+.filters+.grid{padding-top:20px}
+@media(max-width:520px){.filters{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}.filter{flex:none}}
 
 .layout{display:grid;grid-template-columns:minmax(0,1fr);gap:40px;padding-top:36px;padding-bottom:56px}
 @media(min-width:1000px){.layout{grid-template-columns:minmax(0,780px) 240px;justify-content:space-between}}
@@ -391,7 +417,13 @@ mark{background:light-dark(#ffe2c9,#5a2c08);color:inherit;border-radius:3px;padd
       ? '<a href="' + esc(s) + '" target="_blank" rel="noopener">' + esc(s.replace(/^https?:\/\//, "")) + "</a>" : esc(s)).join(" · ") + "</div>";
   }
 
-  function home() {
+  function home(tag) {
+    if (!DATA.tags.some((x) => x.tag === tag)) tag = "";  // an old or mistyped link shows every topic
+    const shown = tag ? topics.filter((t) => t.tags.includes(tag)) : topics;
+    const filters = DATA.tags.length ? '<div class="pad"><div class="wrap filters" role="group" aria-label="' + esc(L.filterByTag) + '">' +
+      [{ tag: "", description: "" }, ...DATA.tags].map((x) => '<button type="button" class="filter" data-tag="' + esc(x.tag) + '" aria-pressed="' +
+        (x.tag === (tag || "")) + '"' + (x.description ? ' title="' + esc(x.description) + '"' : "") + ">" + esc(x.tag || L.allTags) + "</button>").join("") +
+      "</div></div>" : "";
     const secs = topics.reduce((n, t) => n + t.sections.length, 0);
     const old = topics.reduce((n, t) => n + oldCount(t), 0);
     document.title = L.title;
@@ -401,13 +433,22 @@ mark{background:light-dark(#ffe2c9,#5a2c08);color:inherit;border-radius:3px;padd
       '<div class="stats"><div><b>' + topics.length + "</b><span>" + esc(L.topicsLower) + "</span></div>" +
       "<div><b>" + secs + "</b><span>" + esc(L.sectionsLower) + "</span></div>" +
       (old ? '<div class="warn"><b>' + old + "</b><span>" + esc(L.toRecheck) + "</span></div>" : "") + "</div></div></div>" +
-      '<div class="pad"><nav class="wrap grid" aria-label="' + esc(L.topics) + '">' + topics.map((t) => {
+      filters + '<div class="pad"><nav class="wrap grid" aria-label="' + esc(L.topics) + '">' + shown.map((t) => {
         const o = oldCount(t);
         return '<a class="card" href="#' + esc(t.slug) + '"><h2>' + esc(t.title) + "</h2><p>" + esc(t.blurb) + "</p><small>" +
           plural(t.sections.length, L.section, L.sectionsLower) + (t.updated ? " · " + esc(L.updated) + " " + esc(t.updated) : "") +
-          (o ? " · <em>" + o + " " + esc(L.toRecheck) + "</em>" : "") + "</small></a>";
+          (o ? " · <em>" + o + " " + esc(L.toRecheck) + "</em>" : "") + "</small>" +
+          (t.tags.length ? '<span class="chips">' + t.tags.map((x) => '<span class="chip">' + esc(x) + "</span>").join("") + "</span>" : "") + "</a>";
       }).join("") + "</nav></div>";
     window.scrollTo(0, 0);
+    const row = $(".filters"), active = $(".filter[aria-pressed=true]");
+    if (row && active) row.scrollLeft = active.offsetLeft - row.offsetLeft - 16;  // phones scroll the row: show the active one
+    // The filter lives in the address (#tag:aws): going back from a topic, or opening a shared link, keeps it.
+    document.querySelectorAll(".filter").forEach((b) => b.addEventListener("click", () => {
+      const next = b.dataset.tag && b.dataset.tag !== tag ? "tag:" + b.dataset.tag : "";
+      history.replaceState(null, "", next ? "#" + next : location.pathname + location.search);
+      route(true);
+    }));
   }
 
   function topic(t, openId) {
@@ -479,10 +520,17 @@ mark{background:light-dark(#ffe2c9,#5a2c08);color:inherit;border-radius:3px;padd
   }
   $("#q").addEventListener("input", (e) => { e.target.value.trim().length >= 2 ? search(e.target.value) : route(); });
 
-  function route() {
-    const [slug, part] = decodeURIComponent(location.hash.slice(1)).split("--");
-    const t = topics.find((x) => x.slug === slug);
-    t ? topic(t, part || null) : home();
+  // keepScroll: a filter click redraws the grid without jumping to the top.
+  function route(keepScroll) {
+    const y = window.scrollY, hash = decodeURIComponent(location.hash.slice(1));
+    if (hash.startsWith("tag:")) {  // ":" cannot appear in a topic slug
+      home(hash.slice(4));
+    } else {
+      const [slug, part] = hash.split("--");
+      const t = topics.find((x) => x.slug === slug);
+      t ? topic(t, part || null) : home();
+    }
+    if (keepScroll === true) window.scrollTo(0, y);
   }
   window.addEventListener("hashchange", route);
   route();

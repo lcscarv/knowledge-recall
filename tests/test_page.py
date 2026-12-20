@@ -52,6 +52,37 @@ def test_page_opens_in_english_when_no_language_is_given(en_kb):
     assert '<html lang="en">' in html
 
 
+def test_page_offers_filters_only_for_tags_in_use_in_vocabulary_order(en_kb):
+    kb.set_topic_tags("docker", ["devops", "containers"])
+    kb.create_topic("python-typing", "Type hints", ["python", "testing"])
+    data, _ = page_data()
+
+    # tags.md order (testing before python), not alphabetical or the order topics list them
+    assert [t["tag"] for t in data["tags"]] == ["containers", "devops", "testing", "python"]
+    assert data["tags"][0]["description"].startswith("Docker")
+    assert {t["slug"]: t["tags"] for t in data["topics"]} == {
+        "docker": ["devops", "containers"],
+        "python-typing": ["python", "testing"],
+    }
+
+
+def test_page_without_tags_offers_no_filters(en_kb):
+    data, _ = page_data()
+    assert data["tags"] == []
+    assert data["topics"][0]["tags"] == []
+
+
+def test_a_tag_missing_from_the_vocabulary_still_gets_a_filter_at_the_end(en_kb):
+    kb.set_topic_tags("docker", ["containers"])
+    index = en_kb / "index.md"
+    index.write_text(index.read_text(encoding="utf-8").replace("| containers |", "| containers, legacy |"))
+    data, _ = page_data()
+    assert data["tags"] == [
+        {"tag": "containers", "description": data["tags"][0]["description"]},
+        {"tag": "legacy", "description": ""},
+    ]
+
+
 def test_every_label_is_translated_in_every_language():
     keys = {lang: set(labels) for lang, labels in viewer.LABELS.items()}
     assert keys["pt"] == keys["en"]
