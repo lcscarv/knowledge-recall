@@ -3,6 +3,16 @@
 Versions of the `recall` plugin, as in `plugin/.claude-plugin/plugin.json`. Each release is
 tagged `recall--v<version>`. An installed plugin updates only when this version changes.
 
+## 0.5.0 - 2026-12-20
+
+### Changed
+- The notes page embeds its markdown renderer (marked 12.0.2) and sanitizer (DOMPurify 3.5.2)
+  instead of loading them from a CDN: it renders offline and runs no third-party code. Only the
+  fonts still come from Google Fonts, with system fonts as the fallback.
+
+### Security
+- DOMPurify goes from 3.1.6 to 3.5.2, which fixes the advisories published for 3.1.6.
+
 ## 0.4.0 - 2026-12-20
 
 ### Added
