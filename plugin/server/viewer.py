@@ -13,6 +13,7 @@ from pathlib import Path
 import kb
 
 PAGE_TITLE = "Knowledge Recall"  # a name, the same in every language
+VENDOR_DIR = Path(__file__).parent / "vendor"  # marked and DOMPurify, inlined so the page needs no CDN
 STALE_DAYS = 180  # sections verified longer ago than this get a "recheck" badge
 
 LABELS = {
@@ -83,6 +84,12 @@ META_LINE_RE = re.compile(r"^(?:Verified on|Verificado em|Sources|Fontes):.*\n?"
 SECTION_LIST_ITEM_RE = re.compile(r"^-\s*\d{2}\b")
 
 
+def _vendor_script(name: str) -> str:
+    """A bundled library, safe to inline: a "</script" inside it would end the tag early."""
+    code = (VENDOR_DIR / name).read_text(encoding="utf-8")
+    return re.sub(r"</(script)", r"<\\/\1", code, flags=re.IGNORECASE)
+
+
 def build_page(language: str = "en") -> Path:
     """Write the page to <KB_DIR>/.viewer/notes.html and return its path."""
     labels = LABELS[language]
@@ -99,6 +106,8 @@ def build_page(language: str = "en") -> Path:
     ]:
         html = html.replace(key, labels[value])
     html = html.replace("__LANG__", language)
+    for key, name in [("__MARKED_JS__", "marked.min.js"), ("__PURIFY_JS__", "purify.min.js")]:
+        html = html.replace(key, _vendor_script(name))
     html = html.replace("__KB_DATA__", payload)  # last: note content never gets placeholders replaced
 
     out = kb.KB_DIR / ".viewer" / "notes.html"
@@ -292,8 +301,8 @@ mark{background:light-dark(#ffe2c9,#5a2c08);color:inherit;border-radius:3px;padd
 <main id="main"></main>
 
 <script id="kb-data" type="application/json">__KB_DATA__</script>
-<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
+<script>__MARKED_JS__</script>
+<script>__PURIFY_JS__</script>
 <script>
 {
   const DATA = JSON.parse(document.getElementById("kb-data").textContent);

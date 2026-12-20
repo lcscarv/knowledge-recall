@@ -33,5 +33,6 @@ stale ones, the project checklist, and search across everything.
 3. **Link to a topic** when it helps: anchors are `#<topic>` and
    `#<topic>--<NN>` for a section, e.g. `<url>#docker--02`.
 
-The page loads its markdown renderer and fonts from public CDNs, so it needs
-internet access to render; the notes themselves are embedded in the file.
+The page is self-contained: the notes and its markdown renderer are embedded in the
+file, so it renders offline. Only the fonts come from Google Fonts, with system fonts
+as the fallback.

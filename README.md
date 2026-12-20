@@ -48,8 +48,9 @@ or Portuguese, matching your notes.
 - Elsewhere, Claude opens the file in your browser.
 - Link to a topic or section with `#<topic>` or `#<topic>--<NN>`, e.g. `#docker--02`.
 
-The page loads its markdown renderer and fonts from public CDNs; your notes are
-embedded in the file itself.
+The page is a single self-contained file: your notes, the markdown renderer (marked) and
+the sanitizer (DOMPurify) are embedded, so it renders offline and loads no third-party code.
+Only the fonts come from Google Fonts, with system fonts as the fallback.
 
 ## What is in this repository
 
