@@ -383,4 +383,5 @@ if READ_ONLY:
     mcp.disable(tags={"write"})
 
 if __name__ == "__main__":
-    mcp.run(transport="stdio")
+    # No banner: it goes to the client's stderr and checks PyPI for updates on every start.
+    mcp.run(transport="stdio", show_banner=False)
