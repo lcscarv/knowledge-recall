@@ -162,7 +162,8 @@ def save_section(
     description="""Replace the whole summary.md or apply.md of an existing topic in the user's knowledge base.
 Use to keep the summary's key points and numbered section list in sync after save_section,
 or to add checklist items to apply.md. Read the current file first (get_summary or get_apply)
-and send the full new content: anything left out is lost. Only after the user approved the change.""",
+and send the full new content: anything left out is lost (the previous version is kept in the
+knowledge base's .history folder). Only after the user approved the change.""",
     annotations={"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True},
 )
 def write_topic_file(
@@ -173,6 +174,19 @@ def write_topic_file(
     content: str = Field(description="The complete new file content in markdown"),
 ) -> dict:
     return kb.write_topic_file(topic, file, content)
+
+
+@mcp.tool(
+    name="rebuild_index",
+    description="""Repair the index of the user's knowledge base so it matches the topic folders on disk.
+Use when a tool reports a malformed index row or a topic whose folder is missing, or after the user
+edited, added or deleted topic folders by hand. Keeps each topic's summary line and date, adds folders
+missing from the index, drops rows whose folder is gone, and recounts sections.
+Returns the topic count and the topics added, removed and recounted.""",
+    annotations={"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True},
+)
+def rebuild_index() -> dict:
+    return kb.rebuild_index()
 
 
 @mcp.tool(

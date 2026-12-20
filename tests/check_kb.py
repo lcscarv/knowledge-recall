@@ -250,6 +250,93 @@ check(
 )
 
 
+# --- data integrity ---
+
+
+def concurrent_saves(base):
+    import threading
+
+    threads = [threading.Thread(target=kb.save_section, args=("docker", f"Note {i}", "Body.")) for i in range(12)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    names = sorted(p.name.split("-")[0] for p in (base / "docker" / "sections").glob("*.md"))
+    return len(names), len(set(names)), kb.list_topics()[0]["sections"]
+
+
+check("concurrent save_section never reuses a number nor loses the count", on_copy("en-kb", concurrent_saves), (14, 14, 14))
+
+
+def no_temp_files(base):
+    kb.save_section("docker", "Tags", "Body.")
+    kb.write_topic_file("docker", "apply", "# Apply\n\n- [ ] x")
+    return [p.name for p in base.rglob("*.tmp")]
+
+
+check("writes leave no temporary files behind", on_copy("en-kb", no_temp_files), [])
+
+
+def history_kept(base):
+    before = kb.read_summary("docker")
+    result = kb.write_topic_file("docker", "summary", "# Docker\n\nNew.")
+    saved = (base / result["previous_version"]).read_text(encoding="utf-8")
+    for i in range(kb.HISTORY_KEEP + 3):
+        kb.write_topic_file("docker", "summary", f"# Docker\n\nVersion {i}.")
+    kept = len(list((base / ".history" / "docker").glob("summary-*.md")))
+    return saved == before, result["previous_version"].startswith(".history/docker/summary-"), kept
+
+
+check("write_topic_file keeps the previous version, up to HISTORY_KEEP", on_copy("en-kb", history_kept), (True, True, kb.HISTORY_KEEP))
+
+
+def malformed_row(base):
+    index = base / "index.md"
+    index.write_text(index.read_text(encoding="utf-8") + "| broken row without cells |\n| Bad Name | x | y | z |\n", encoding="utf-8")
+    return [t["topic"] for t in kb.list_topics()], kb.search("layers")["total_matches"] > 0
+
+
+check("a malformed index row is skipped, not fatal", on_copy("en-kb", malformed_row), (["docker"], True))
+
+
+def missing_folder(base):
+    shutil.rmtree(base / "docker")
+    try:
+        kb.read_summary("docker")
+    except ValueError as e:
+        return str(base) not in str(e) and "rebuild_index" in str(e)
+    return "no error"
+
+
+check("a topic whose folder is gone gives a clear error without paths", on_copy("en-kb", missing_folder), True)
+
+
+def rebuild(base):
+    shutil.copytree(base / "docker", base / "podman")
+    (base / "podman" / "summary.md").write_text("# Podman\n\nDaemonless | containers.\n", encoding="utf-8")
+    (base / "docker" / "sections" / "03-extra.md").write_text("# Extra\n\nx\n", encoding="utf-8")
+    index = base / "index.md"
+    index.write_text(index.read_text(encoding="utf-8") + "| ghost | gone | 1 | 2026-01-01 |\n", encoding="utf-8")
+    result = kb.rebuild_index()
+    rows = {t["topic"]: t for t in kb.list_topics()}
+    return result, rows["podman"]["summary"], rows["docker"]["sections"], kb.rebuild_index()["added"]
+
+
+check(
+    "rebuild_index adds missing folders, drops stale rows, recounts, and is idempotent",
+    on_copy("en-kb", rebuild),
+    ({"topics": 2, "added": ["podman"], "removed": ["ghost"], "recounted": ["docker"], "malformed_rows_dropped": 0},
+     "Daemonless / containers.", 3, []),
+)
+check(
+    "rebuild_index keeps a header in another language",
+    on_copy("pt-kb", lambda base: (kb.rebuild_index(), "| Assunto |" in (base / "index.md").read_text(encoding="utf-8"))[1]),
+    True,
+)
+check(
+    "content over the size limit is rejected",
+    on_copy("en-kb", error_of(lambda: kb.save_section("docker", "Huge", "x" * (kb.MAX_CONTENT_CHARS + 1)), "The section content has")),
+    True,
+)
+
 # --- notes page ---
 
 

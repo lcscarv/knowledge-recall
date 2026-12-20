@@ -84,10 +84,17 @@ plugin/
 | Tool | `create_topic(topic, description)` | start a new topic |
 | Tool | `save_section(topic, title, content)` | add a section; numbering and index are handled |
 | Tool | `write_topic_file(topic, file, content)` | replace a topic's `summary.md` or `apply.md` |
+| Tool | `rebuild_index` | repair the index after folders were edited by hand; recounts sections |
 | Tool | `build_notes_page(language, artifact_url)` | write `.viewer/notes.html` with the whole base; remembers where it was published |
 | Resource | `kb://format`, `kb://index` | the writing format and the topic table |
 | Resource | `kb://{topic}/summary`, `kb://{topic}/apply`, `kb://{topic}/sections/{n}` | attach notes to a conversation |
 | Prompt | `quiz_me(topic, num_questions, is_essay)` | interactive quiz, multiple choice or open answer |
+
+Writes are made to survive mistakes and crashes: each file is written to a temporary
+file and swapped in, one writer at a time (a lock file in the notes folder), and the
+previous `summary.md` or `apply.md` is kept in `.history/` (last 10 versions per file).
+A malformed row in `index.md` is skipped instead of breaking the tools; `rebuild_index`
+fixes it.
 
 Arguments come from the model, so they are validated before any file is touched:
 existing topics against the index, new topics against a lowercase-slug format,
