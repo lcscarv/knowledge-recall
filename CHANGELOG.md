@@ -1,0 +1,56 @@
+# Changelog
+
+Versions of the `recall` plugin, as in `plugin/.claude-plugin/plugin.json`. Each release is
+tagged `recall--v<version>`. An installed plugin updates only when this version changes.
+
+## 0.4.0 - 2026-12-20
+
+### Added
+- `delete_section`, `rename_section` and `rename_topic` tools. Each keeps a copy in `.history/`
+  and updates the index. Section numbers never shift and are never reused.
+- The `remember` skill shows the change and waits for approval before deleting or renaming.
+
+### Development
+- Tests moved to pytest, one file per area, with tests of the MCP layer through an in-memory client.
+- ruff for lint and format.
+- GitHub Actions run the tests on Python 3.12 and 3.14, ruff, the lock checks and
+  `claude plugin validate` on every push.
+
+## 0.3.0 - 2026-12-20
+
+### Added
+- `rebuild_index` tool: repairs the index from the topic folders on disk.
+- The previous versions of `summary.md` and `apply.md` are kept in `.history/` (the last 10).
+
+### Changed
+- Writes are atomic (temporary file, then swap) and serialized by a lock file, so a crash or two
+  writers at once cannot corrupt a note or reuse a section number.
+- A malformed index row is skipped and reported instead of breaking every tool.
+- Notes over 50,000 characters are rejected.
+
+## 0.2.1 - 2026-12-18
+
+### Fixed
+- Markdown in a topic's lead (e.g. `code`) shows formatted on the notes page instead of raw.
+
+## 0.2.0 - 2026-12-17
+
+### Added
+- Notes page: the `build_notes_page` tool and the `notes-page` skill build a single-file HTML
+  page of the whole knowledge base, named Knowledge Recall, with search, light and dark themes,
+  and checklists that remember what was ticked.
+- The `remember` skill refreshes the page after saving notes.
+
+### Changed
+- The server runs with `uv run --script`: dependencies are declared in the script and locked,
+  with no virtual environment to set up.
+
+## 0.1.0 - 2026-12-17
+
+### Added
+- First release as a Claude Code plugin, installable from the `personal-knowledge-recall` marketplace.
+- The `recall` MCP server: `list_topics`, `get_summary`, `get_section`, `get_apply`,
+  `search_notes`, `create_topic`, `save_section` and `write_topic_file`; the notes as resources;
+  and the `quiz_me` prompt.
+- The `remember` skill, which proposes notes from a conversation and saves them after approval.
+- The knowledge base folder is set at install time (`kb_dir`).

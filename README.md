@@ -130,6 +130,14 @@ claude plugin validate plugin && claude plugin validate .
 claude --plugin-dir ./plugin                             # try the plugin without installing it
 ```
 
+To release, bump `version` in `plugin/.claude-plugin/plugin.json` (installed plugins only update
+when it changes), add the entry to `CHANGELOG.md`, commit, then tag and push:
+
+```bash
+claude plugin tag plugin -m "recall %s"   # creates recall--v<version>, checks plugin.json and marketplace agree
+git push && git push origin recall--v<version>
+```
+
 When testing writes, point `KB_DIR` at a copy: a server started by `fastmcp call`
 may not inherit your shell's `KB_DIR` and would then write to the default folder.
 
