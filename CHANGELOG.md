@@ -3,6 +3,26 @@
 Versions of the `recall` plugin, as in `plugin/.claude-plugin/plugin.json`. Each release is
 tagged `recall--v<version>`. An installed plugin updates only when this version changes.
 
+## 0.8.0 - 2026-12-20
+
+### Added
+- Tags: each topic gets 1 to 3 tags from a controlled vocabulary, so notes can be looked at by
+  area ("what did I study about AWS?"). The plugin ships about 20 common tech tags; the first
+  write copies them into the base as `tags.md`, which then belongs to the user.
+- Tools: `list_tags`, `set_topic_tags`, `add_tag` and `remove_tag` (which moves the topics that
+  use a tag to another one, to merge or rename tags). `list_topics` returns each topic's tags
+  and filters by `tag`. An unknown tag is refused with the list of valid ones, so Claude asks
+  before adding one.
+- The `remember` skill asks about the starting tags on first use and proposes tags with each
+  new topic.
+- The notes page filters topics by tag (the filter stays in the address, `#tag:aws`) and shows
+  tags on the topic cards.
+
+### Changed
+- `create_topic` requires `tags`. Agents and scripts that call it must pass 1 to 3 tags.
+- `index.md` gains a `Tags` column on its next write; the header keeps its language. A base
+  without the column or `tags.md` keeps working, with topics untagged.
+
 ## 0.7.0 - 2026-12-20
 
 ### Added

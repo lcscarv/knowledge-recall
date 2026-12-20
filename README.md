@@ -47,6 +47,7 @@ or Portuguese, matching your notes.
   time you save notes the same artifact is updated.
 - Elsewhere, Claude opens the file in your browser.
 - Link to a topic or section with `#<topic>` or `#<topic>--<NN>`, e.g. `#docker--02`.
+- Buttons above the topic grid filter by tag; link to a filter with `#tag:<tag>`, e.g. `#tag:aws`.
 - The labels open in the language you build it with (English by default) and switch between
   English and Portuguese with a button on the page; the choice is kept in your browser.
   The notes stay in the language you wrote them in.
@@ -71,6 +72,7 @@ plugin/
 ├── server/
 │   ├── kb.py                    reading, writing, validation, search (no MCP)
 │   ├── viewer.py                builds the notes page (no MCP)
+│   ├── default_tags.md          the tags a new base starts with
 │   ├── vendor/                  marked and DOMPurify, inlined into the page
 │   └── kb_server.py             MCP tools, resources and prompt
 └── skills/
@@ -84,12 +86,15 @@ plugin/
 
 | Kind | Name | Purpose |
 |---|---|---|
-| Tool | `list_topics` | topics with summary, section count and update date |
+| Tool | `list_topics(tag)` | topics with summary, section count, update date and tags; optionally only one tag's |
+| Tool | `list_tags` | the tag vocabulary and how many topics use each tag |
 | Tool | `get_summary(topic)` | concise summary of a topic |
 | Tool | `get_section(topic, section_number)` | one detailed section |
 | Tool | `get_apply(topic)` | checklist to apply a topic to a project |
 | Tool | `search_notes(query)` | accent- and case-insensitive search across all notes |
-| Tool | `create_topic(topic, description)` | start a new topic |
+| Tool | `create_topic(topic, description, tags)` | start a new topic with 1 to 3 tags |
+| Tool | `set_topic_tags(topic, tags)` | change a topic's tags |
+| Tool | `add_tag`, `remove_tag(tag, replace_with)` | change the vocabulary; removing a tag in use moves its topics to `replace_with` |
 | Tool | `save_section(topic, title, content)` | add a section; numbering and index are handled |
 | Tool | `write_topic_file(topic, file, content)` | replace a topic's `summary.md` or `apply.md` |
 | Tool | `delete_section`, `rename_section`, `rename_topic` | correct notes; copies go to `.history/`, section numbers never shift |
@@ -104,6 +109,11 @@ file and swapped in, one writer at a time (a lock file in the notes folder), and
 previous `summary.md` or `apply.md` is kept in `.history/` (last 10 versions per file).
 A malformed row in `index.md` is skipped instead of breaking the tools; `rebuild_index`
 fixes it.
+
+Tags come from a controlled vocabulary: the base's `tags.md`, one `- slug: description`
+per line, started from the plugin's ~20 common tech tags on the first write. Tags are
+lowercase English slugs whatever language the notes are in, and the server refuses any tag
+not in the list, so Claude asks you before adding one.
 
 Arguments come from the model, so they are validated before any file is touched:
 existing topics against the index, new topics against a lowercase-slug format,
@@ -126,7 +136,7 @@ The server is plain MCP over stdio, so any agent framework can use it. Two choic
 
 - **Read-only by default.** Most agents only need to look things up. Start the server with
   `KB_READ_ONLY=1` and it does not register the write tools at all: the agent sees only
-  `list_topics`, `get_summary`, `get_section`, `get_apply` and `search_notes` (plus the
+  `list_topics`, `list_tags`, `get_summary`, `get_section`, `get_apply` and `search_notes` (plus the
   resources and the `quiz_me` prompt), so it cannot change your notes by mistake.
 - **A person approves every write.** In Claude Code the `remember` skill shows each change and
   waits for your ok. An autonomous agent has no such step, and could fill the base with notes
