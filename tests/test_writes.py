@@ -18,7 +18,13 @@ def test_create_topic_in_a_missing_base_creates_the_index_and_topic_files(make_k
     assert (base / "aws-networking" / "apply.md").exists()
     assert (base / "aws-networking" / "sections").is_dir()
     assert kb.list_topics() == [
-        {"topic": "aws-networking", "summary": "VPC, subnets and routes", "sections": 0, "updated_at": today}
+        {
+            "topic": "aws-networking",
+            "summary": "VPC, subnets and routes",
+            "sections": 0,
+            "updated_at": today,
+            "tags": [],
+        }
     ]
 
 

@@ -34,18 +34,32 @@ MAX_SLUG_LENGTH = 50
 MAX_CONTENT_CHARS = 50_000  # one section or file; far above a good note, low enough to stop a runaway write
 HISTORY_KEEP = 10  # previous versions kept per summary.md / apply.md
 
+# The tag vocabulary a new base starts with; the base's own tags.md replaces it once written.
+DEFAULT_TAGS_FILE = Path(__file__).resolve().parent / "default_tags.md"
+MAX_TAGS = 3  # per topic: enough for a topic that spans two areas, few enough to stay meaningful
+MAX_TAG_LENGTH = 30
+TAG_LINE_RE = re.compile(r"- ([a-z0-9]+(?:-[a-z0-9]+)*): (\S.*)")
+# .history/ folder for files of the base itself (tags.md); "_" cannot start a topic slug.
+BASE_HISTORY = "_base"
+
 # Lowercase words joined by single hyphens: no dots, slashes, spaces or uppercase.
 SLUG_RE = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 
 INDEX_TEMPLATE = """# Knowledge base
 
-| Topic | Summary | Sections | Updated |
-|---|---|---|---|
+| Topic | Summary | Sections | Updated | Tags |
+|---|---|---|---|---|
 """
 
 
-def list_topics() -> list[dict]:
-    return _read_index_rows()[0]
+def list_topics(tag: str | None = None) -> list[dict]:
+    """Topics in the index; with `tag`, only those that have it."""
+    rows = _read_index_rows()[0]
+    if tag is None:
+        return rows
+    tag = tag.strip().lower()
+    _check_known_tags([tag])
+    return [r for r in rows if tag in r["tags"]]
 
 
 def _read_index_rows() -> tuple[list[dict], list[str]]:
@@ -66,21 +80,138 @@ def _read_index_rows() -> tuple[list[dict], list[str]]:
     topic_list, skipped = [], []
     # The first row is the header, whatever language it is written in.
     for line in table_rows[1:]:
-        cells = [c.strip() for c in line.split("|")]
-        if len(cells) < 6 or not SLUG_RE.fullmatch(cells[1]):
+        row = _parse_row(line)
+        if row is None:
             skipped.append(line)
-            continue
-        topic_list.append(
-            {
-                "topic": cells[1],
-                "summary": cells[2],
-                "sections": int(cells[3]) if cells[3].isdigit() else _count_sections(cells[1]),
-                "updated_at": cells[4],
-            }
-        )
+        else:
+            topic_list.append(row)
     if skipped:
         print(f"index.md: skipped {len(skipped)} malformed row(s); run rebuild_index to fix", file=sys.stderr)
     return topic_list, skipped
+
+
+def _parse_row(line: str) -> dict | None:
+    """One data row of the index, or None if it cannot be read.
+
+    Rows written before tags existed have four columns and read as having no tags.
+    """
+    cells = [c.strip() for c in line.split("|")]
+    if not line.startswith("|") or len(cells) < 6 or not SLUG_RE.fullmatch(cells[1]):
+        return None
+    return {
+        "topic": cells[1],
+        "summary": cells[2],
+        "sections": int(cells[3]) if cells[3].isdigit() else _count_sections(cells[1]),
+        "updated_at": cells[4],
+        "tags": [t.strip() for t in cells[5].split(",") if t.strip()] if len(cells) >= 7 else [],
+    }
+
+
+def _format_row(row: dict) -> str:
+    cells = [row["topic"], row["summary"], str(row["sections"]), row["updated_at"], ", ".join(row["tags"])]
+    return "| " + " | ".join(cells) + " |"
+
+
+def _write_index(lines: list[str]) -> None:
+    """Write index.md, first bringing a table from before tags up to the five-column format.
+
+    The header keeps its language; only a "Tags" column is added to it.
+    """
+    first = next((i for i, line in enumerate(lines) if line.startswith("|")), None)
+    if first is not None and first + 1 < len(lines) and lines[first].count("|") == 5:
+        lines[first] = lines[first].rstrip() + " Tags |"
+        lines[first + 1] = lines[first + 1].rstrip() + "---|"
+        for i in range(first + 2, len(lines)):
+            if not lines[i].startswith("|"):
+                break
+            row = _parse_row(lines[i])
+            if row is not None and lines[i].count("|") == 5:
+                lines[i] = _format_row(row)
+    _atomic_write(KB_DIR / "index.md", "\n".join(lines) + "\n")
+
+
+def _rewrite_row(topic: str, change) -> None:
+    """Apply `change` (row dict -> row dict) to the topic's index row and write the index."""
+    lines = (KB_DIR / "index.md").read_text(encoding="utf-8").splitlines()
+    for i, line in enumerate(lines):
+        row = _parse_row(line)
+        if row is not None and row["topic"] == topic:
+            lines[i] = _format_row(change(row))
+            break
+    else:
+        raise ValueError(f"Topic '{topic}' has no row in index.md.")
+    _write_index(lines)
+
+
+def read_tags() -> list[dict]:
+    """The tag vocabulary: the base's tags.md, or the default list while the base has none."""
+    path = KB_DIR / "tags.md"
+    text = (path if path.exists() else DEFAULT_TAGS_FILE).read_text(encoding="utf-8")
+    tags = []
+    for line in text.splitlines():
+        match = TAG_LINE_RE.fullmatch(line.strip())
+        if match:
+            tags.append({"tag": match.group(1), "description": match.group(2).strip()})
+    return tags
+
+
+def _ensure_tags_file() -> Path:
+    """Copy the default vocabulary into the base the first time tags are written."""
+    path = KB_DIR / "tags.md"
+    if not path.exists():
+        _atomic_write(path, DEFAULT_TAGS_FILE.read_text(encoding="utf-8"))
+    return path
+
+
+def _check_known_tags(tags: list[str]) -> None:
+    known = [t["tag"] for t in read_tags()]
+    unknown = [t for t in tags if t not in known]
+    if unknown:
+        raise ValueError(
+            f"Unknown tag(s): {', '.join(unknown)}. Valid tags are: {', '.join(known)}. "
+            "Ask the user whether to use one of these or to add the new tag with add_tag."
+        )
+
+
+def _validate_tags(tags: list[str]) -> list[str]:
+    """Lowercase, drop repeats, check the count and that every tag is in the vocabulary."""
+    clean = list(dict.fromkeys(t.strip().lower() for t in tags if t.strip()))
+    if not 1 <= len(clean) <= MAX_TAGS:
+        raise ValueError(f"Give between 1 and {MAX_TAGS} tags; got {len(clean)}.")
+    _check_known_tags(clean)
+    return clean
+
+
+def set_topic_tags(topic: str, tags: list[str]) -> dict:
+    """Replace a topic's tags. The Updated date is kept: it tracks the content, not its classification."""
+    validate_topic(topic)
+    tags = _validate_tags(tags)
+    with _write_lock():
+        _ensure_tags_file()
+        previous = next(r["tags"] for r in list_topics() if r["topic"] == topic)
+        _rewrite_row(topic, lambda row: {**row, "tags": tags})
+    return {"topic": topic, "tags": tags, "previous_tags": previous}
+
+
+def add_tag(tag: str, description: str) -> dict:
+    """Add one tag to the base's vocabulary (tags.md), keeping the previous file in .history/."""
+    tag = tag.strip().lower()
+    if len(tag) > MAX_TAG_LENGTH or not SLUG_RE.fullmatch(tag):
+        raise ValueError(
+            f"Invalid tag '{tag}': use lowercase English words joined by single hyphens, "
+            f"up to {MAX_TAG_LENGTH} characters (e.g. 'machine-learning')."
+        )
+    description = _validate_single_line(description, "description")
+    with _write_lock():
+        path = _ensure_tags_file()
+        if tag in [t["tag"] for t in read_tags()]:
+            raise ValueError(f"Tag '{tag}' already exists.")
+        previous = _save_history(BASE_HISTORY, path, "tags")
+        text = path.read_text(encoding="utf-8")
+        if not text.endswith("\n"):
+            text += "\n"
+        _atomic_write(path, f"{text}- {tag}: {description}\n")
+    return {"tag": tag, "description": description, "previous_version": previous}
 
 
 def validate_topic(topic: str) -> None:
@@ -182,11 +313,9 @@ def _create_topic(topic: str, description: str) -> dict:
     _atomic_write(topic_dir / "summary.md", f"# {title}\n\n{description}\n")
     _atomic_write(topic_dir / "apply.md", f"# {title}\n")
 
-    index_text = index_file.read_text(encoding="utf-8")
-    if not index_text.endswith("\n"):
-        index_text += "\n"
-    index_text += f"| {topic} | {description} | 0 | {date.today().isoformat()} |\n"
-    _atomic_write(index_file, index_text)
+    lines = index_file.read_text(encoding="utf-8").splitlines()
+    row = {"topic": topic, "summary": description, "sections": 0, "updated_at": date.today().isoformat(), "tags": []}
+    _write_index([*lines, _format_row(row)])
 
     return {
         "topic": topic,
@@ -276,12 +405,19 @@ def rebuild_index() -> dict:
             count = _count_sections(r["topic"])
             if count != r["sections"]:
                 recounted.append(r["topic"])
-            body.append(f"| {r['topic']} | {r['summary']} | {count} | {r['updated_at'] or today} |")
+            body.append(_format_row({**r, "sections": count, "updated_at": r["updated_at"] or today}))
         for topic in added:
-            body.append(f"| {topic} | {_summary_line(topic)} | {_count_sections(topic)} | {today} |")
+            row = {
+                "topic": topic,
+                "summary": _summary_line(topic),
+                "sections": _count_sections(topic),
+                "updated_at": today,
+                "tags": [],
+            }
+            body.append(_format_row(row))
 
         KB_DIR.mkdir(parents=True, exist_ok=True)
-        _atomic_write(index_file, "\n".join(head + body) + "\n")
+        _write_index(head + body)
     return {
         "topics": len(body),
         "added": added,
@@ -347,14 +483,7 @@ def rename_topic(topic: str, new_topic: str) -> dict:
         history = KB_DIR / ".history" / topic
         if history.exists():
             os.rename(history, KB_DIR / ".history" / new_topic)
-        index_file = KB_DIR / "index.md"
-        lines = index_file.read_text(encoding="utf-8").splitlines()
-        for i, line in enumerate(lines):
-            cells = line.split("|")
-            if line.startswith("|") and len(cells) >= 6 and cells[1].strip() == topic:
-                lines[i] = f"| {new_topic} | {cells[2].strip()} | {cells[3].strip()} | {date.today().isoformat()} |"
-                break
-        _atomic_write(index_file, "\n".join(lines) + "\n")
+        _rewrite_row(topic, lambda row: {**row, "topic": new_topic, "updated_at": date.today().isoformat()})
     return {
         "old_topic": topic,
         "new_topic": new_topic,
@@ -485,20 +614,9 @@ def _slugify(title: str) -> str:
 
 def _update_index_row(topic: str) -> None:
     """Set the topic's section count from disk and its date to today."""
-    index_file = KB_DIR / "index.md"
     section_count = _count_sections(topic)
     today = date.today().isoformat()
-
-    lines = index_file.read_text(encoding="utf-8").splitlines()
-    for i, line in enumerate(lines):
-        cells = line.split("|")
-        if line.startswith("|") and len(cells) >= 6 and cells[1].strip() == topic:
-            lines[i] = f"| {topic} | {cells[2].strip()} | {section_count} | {today} |"
-            break
-    else:
-        raise ValueError(f"Topic '{topic}' has no row in index.md.")
-
-    _atomic_write(index_file, "\n".join(lines) + "\n")
+    _rewrite_row(topic, lambda row: {**row, "sections": section_count, "updated_at": today})
 
 
 def _normalize(text: str) -> str:

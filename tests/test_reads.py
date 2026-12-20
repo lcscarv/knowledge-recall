@@ -15,13 +15,19 @@ def test_base_without_index_lists_no_topics_instead_of_failing(make_kb):
 
 def test_english_index_header_is_parsed(en_kb):
     assert kb.list_topics() == [
-        {"topic": "docker", "summary": "Images, layers and volumes", "sections": 2, "updated_at": "2026-12-17"}
+        {
+            "topic": "docker",
+            "summary": "Images, layers and volumes",
+            "sections": 2,
+            "updated_at": "2026-12-17",
+            "tags": [],
+        }
     ]
 
 
 def test_portuguese_index_header_is_parsed(pt_kb):
     assert kb.list_topics() == [
-        {"topic": "git", "summary": "Commits, branches e rebase", "sections": 1, "updated_at": "2026-12-17"}
+        {"topic": "git", "summary": "Commits, branches e rebase", "sections": 1, "updated_at": "2026-12-17", "tags": []}
     ]
 
 
