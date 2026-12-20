@@ -9,6 +9,7 @@ write and how.
 ```
 <knowledge base folder>/
   index.md                    one row per topic (written by create_topic and save_section)
+  tags.md                     the tags topics can have (created on the first save with tags)
   <topic>/                    lowercase slug: terraform, aws-networking
     summary.md                the essentials in 10 to 25 lines
     apply.md                  checklist for applying the topic to a project
@@ -77,6 +78,19 @@ Out:
 - secrets, credentials and personal data;
 - details of one specific project (generalize: "a sales agent", "a document bucket");
 - things that only mattered in that conversation: command output, trial and error.
+
+## Tags
+
+Each topic has 1 to 3 tags: the broad areas it belongs to, so the user can ask
+"what did I study about AWS?" and the notes page can filter. A topic that spans
+two areas gets both (a RAG topic on AWS: `rag`, `aws`).
+
+- Tags come from the base's `tags.md`, one per line as `- slug: description`;
+  `list_tags` reads it. The server refuses any other tag.
+- A tag names an area, not the topic itself: a Terraform topic is `iac`, not
+  `terraform`. Add a new tag only when several topics could share it.
+- Tags are lowercase English slugs whatever language the notes are in: they are
+  identifiers, like topic slugs.
 
 ## Sources
 
