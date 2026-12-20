@@ -3,6 +3,17 @@
 Versions of the `recall` plugin, as in `plugin/.claude-plugin/plugin.json`. Each release is
 tagged `recall--v<version>`. An installed plugin updates only when this version changes.
 
+## 0.6.0 - 2026-12-20
+
+### Added
+- A button on the notes page switches its labels between English and Portuguese without a
+  rebuild; the choice is kept in the browser. `build_notes_page(language=...)` now sets the
+  language the page opens in (English by default). The notes stay in the language they were
+  written in.
+
+### Changed
+- On narrow screens the search box gets its own row in the top bar.
+
 ## 0.5.0 - 2026-12-20
 
 ### Changed
