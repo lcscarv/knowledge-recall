@@ -1,0 +1,80 @@
+"""MCP layer, through an in-memory client: what Claude actually sees and can send."""
+
+import ast
+import re
+import shutil
+import tomllib
+from pathlib import Path
+
+import pytest
+from fastmcp import Client
+from fastmcp.exceptions import MCPError
+
+import kb_server
+
+pytestmark = pytest.mark.anyio
+
+ROOT = Path(__file__).resolve().parent.parent
+READ_TOOLS = {"list_topics", "get_summary", "get_section", "get_apply", "search_notes"}
+WRITE_TOOLS = {
+    "create_topic",
+    "save_section",
+    "write_topic_file",
+    "delete_section",
+    "rename_section",
+    "rename_topic",
+    "rebuild_index",
+    "build_notes_page",
+}
+
+
+@pytest.fixture
+async def client(en_kb):
+    async with Client(kb_server.mcp) as c:
+        yield c
+
+
+async def test_every_tool_is_registered(client):
+    assert {t.name for t in await client.list_tools()} == READ_TOOLS | WRITE_TOOLS
+
+
+async def test_only_read_tools_are_marked_read_only(client):
+    read_only = {t.name for t in await client.list_tools() if t.annotations and t.annotations.read_only_hint}
+    assert read_only == READ_TOOLS
+
+
+async def test_write_topic_file_only_accepts_summary_or_apply(client, en_kb):
+    result = await client.call_tool(
+        "write_topic_file", {"topic": "docker", "file": "../x", "content": "c"}, raise_on_error=False
+    )
+    assert result.is_error
+    assert "'summary' or 'apply'" in result.content[0].text
+    assert not any(p.name == "x" for p in en_kb.parent.rglob("*"))  # nothing written outside the topic
+
+
+@pytest.mark.parametrize("num_questions", [0, 16])
+async def test_quiz_me_refuses_a_question_count_outside_1_to_15(client, num_questions):
+    with pytest.raises(MCPError, match="num_questions"):
+        await client.get_prompt("quiz_me", {"topic": "docker", "num_questions": str(num_questions)})
+
+
+async def test_quiz_me_asks_for_the_requested_number_of_questions(client):
+    prompt = await client.get_prompt("quiz_me", {"topic": "docker", "num_questions": "15"})
+    assert "Run a quiz of 15 questions" in prompt.messages[0].content.text
+
+
+async def test_tool_errors_reach_the_client_as_tool_errors_without_absolute_paths(client, en_kb):
+    shutil.rmtree(en_kb / "docker")
+    result = await client.call_tool("get_summary", {"topic": "docker"}, raise_on_error=False)
+
+    assert result.is_error
+    assert "rebuild_index" in result.content[0].text
+    assert str(en_kb) not in result.content[0].text
+
+
+def test_fastmcp_pin_is_the_same_in_pyproject_and_the_plugin_script():
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    header = (ROOT / "plugin" / "server" / "kb_server.py").read_text(encoding="utf-8")
+    script_deps = re.search(r"^# dependencies = (\[.*\])$", header, re.M).group(1)
+
+    assert pyproject["project"]["dependencies"] == ast.literal_eval(script_deps)

@@ -116,11 +116,11 @@ Any MCP client can use the same command, with `KB_DIR` pointing to your notes.
 
 Tested with Python 3.12, fastmcp 4.2.9 and Claude Code 2.1. The fastmcp version is pinned in two
 places, `pyproject.toml` (development) and the header of `kb_server.py` (runtime): change both,
-then run `uv lock` and `uv lock --script plugin/server/kb_server.py`.
+then run `uv lock` and `uv lock --script plugin/server/kb_server.py` (a test fails if they differ).
 
 ```bash
 uv sync                                                  # dev environment in .venv
-uv run python tests/check_kb.py                          # kb.py against the fixture bases
+uv run pytest                                            # on temporary copies of tests/fixtures
 uv run fastmcp list plugin/server/kb_server.py --resources --prompts
 uv run fastmcp dev inspector plugin/server/kb_server.py
 claude plugin validate plugin && claude plugin validate .

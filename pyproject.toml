@@ -9,3 +9,13 @@ dependencies = ["fastmcp==4.2.9"]
 
 [tool.uv]
 package = false  # scripts and a Claude Code plugin, not an installable package
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["plugin/server"]
+addopts = "-ra --strict-markers"
