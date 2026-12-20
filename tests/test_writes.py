@@ -35,7 +35,17 @@ def test_new_topic_summary_is_readable_right_away(en_kb):
 @pytest.mark.parametrize(
     "name",
     ["../x", "Docker", "a b", ".viewer", "a--b", "-a", "a/b", "x" * 51, ""],
-    ids=["path-traversal", "uppercase", "space", "hidden-folder", "double-hyphen", "leading-hyphen", "slash", "too-long", "empty"],
+    ids=[
+        "path-traversal",
+        "uppercase",
+        "space",
+        "hidden-folder",
+        "double-hyphen",
+        "leading-hyphen",
+        "slash",
+        "too-long",
+        "empty",
+    ],
 )
 def test_create_topic_rejects_names_that_are_not_safe_slugs(en_kb, name):
     with pytest.raises(ValueError, match="^" + re.escape(f"Invalid topic name '{name}'")):

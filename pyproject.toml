@@ -13,9 +13,21 @@ package = false  # scripts and a Claude Code plugin, not an installable package
 [dependency-groups]
 dev = [
     "pytest>=9.2.0",
+    "ruff>=0.17.8",
 ]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["plugin/server"]
 addopts = "-ra --strict-markers"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+ignore = ["E501"]  # the formatter wraps code; long lines left are strings (the page template)
+
+[tool.ruff.lint.isort]
+known-first-party = ["kb", "viewer", "kb_server"]

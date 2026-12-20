@@ -133,9 +133,7 @@ def create_topic(
     topic: str = Field(
         description='New topic identifier: lowercase letters, digits and single hyphens, up to 50 characters (e.g. "aws-networking")'
     ),
-    description: str = Field(
-        description="One-line summary shown in the topic index; no '|' and no line breaks"
-    ),
+    description: str = Field(description="One-line summary shown in the topic index; no '|' and no line breaks"),
 ) -> dict:
     return kb.create_topic(topic, description)
 
@@ -186,7 +184,9 @@ Then remove the section from the section list in summary.md with write_topic_fil
 )
 def delete_section(
     topic: str = Field(description=TOPIC_PARAM),
-    section_number: int = Field(description="Section number as shown in get_summary's section list (e.g. 3 for '03 ...')"),
+    section_number: int = Field(
+        description="Section number as shown in get_summary's section list (e.g. 3 for '03 ...')"
+    ),
 ) -> dict:
     return kb.delete_section(topic, section_number)
 
@@ -215,7 +215,9 @@ for that). Links to the old name stop working and checklist marks on the notes p
 )
 def rename_topic(
     topic: str = Field(description=TOPIC_PARAM),
-    new_topic: str = Field(description="New identifier: lowercase letters, digits and single hyphens, up to 50 characters"),
+    new_topic: str = Field(
+        description="New identifier: lowercase letters, digits and single hyphens, up to 50 characters"
+    ),
 ) -> dict:
     return kb.rename_topic(topic, new_topic)
 

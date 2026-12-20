@@ -1,5 +1,5 @@
-from pydantic import Field
 from fastmcp import FastMCP
+from pydantic import Field
 
 mcp = FastMCP("DocMCP")
 FASTMCP_LOG_LEVEL = "ERROR"
@@ -32,9 +32,7 @@ def read_document(doc_id: str = Field(description="The ID of the document to rea
 def edit_document(
     doc_id: str = Field(description="The ID of the document to edit"),
     old_content: str = Field(description="The existing content of the document"),
-    new_content: str = Field(
-        description="The new content to replace the existing content"
-    ),
+    new_content: str = Field(description="The new content to replace the existing content"),
 ):
     if doc_id not in docs:
         raise ValueError(f"Document with ID '{doc_id}' not found.")

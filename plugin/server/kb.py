@@ -86,9 +86,7 @@ def _read_index_rows() -> tuple[list[dict], list[str]]:
 def validate_topic(topic: str) -> None:
     topic_list = [t["topic"] for t in list_topics()]
     if topic not in topic_list:
-        raise ValueError(
-            f"Invalid topic '{topic}'. Valid topics are: {', '.join(topic_list)}"
-        )
+        raise ValueError(f"Invalid topic '{topic}'. Valid topics are: {', '.join(topic_list)}")
     if not (KB_DIR / topic / "summary.md").exists():
         raise ValueError(
             f"Topic '{topic}' is in the index but its folder or summary.md is missing. "
@@ -138,9 +136,7 @@ def _section_path(topic: str, section_number: int) -> Path:
 def search(query: str) -> dict:
     terms = [t for t in _normalize(query).split() if len(t) >= MIN_TERM_LENGTH]
     if not terms:
-        raise ValueError(
-            f"Query too short: use at least one term with {MIN_TERM_LENGTH} or more characters."
-        )
+        raise ValueError(f"Query too short: use at least one term with {MIN_TERM_LENGTH} or more characters.")
 
     matches = []
     for topic in list_topics():
@@ -156,9 +152,7 @@ def search(query: str) -> dict:
                     {
                         "topic": topic_name,
                         "file": str(file.relative_to(topic_dir)),
-                        "section": int(file.stem.split("-")[0])
-                        if in_sections
-                        else None,
+                        "section": int(file.stem.split("-")[0]) if in_sections else None,
                         "snippet": snippet,
                     }
                 )
@@ -177,9 +171,7 @@ def _create_topic(topic: str, description: str) -> dict:
     existing = [t["topic"] for t in list_topics()]
     topic_dir = KB_DIR / topic
     if topic in existing or topic_dir.exists():
-        raise ValueError(
-            f"Topic '{topic}' already exists. Use save_section to add content to it."
-        )
+        raise ValueError(f"Topic '{topic}' already exists. Use save_section to add content to it.")
 
     index_file = KB_DIR / "index.md"
     if not index_file.exists():
@@ -199,8 +191,7 @@ def _create_topic(topic: str, description: str) -> dict:
     return {
         "topic": topic,
         "created": ["summary.md", "apply.md", "sections/"],
-        "next": "Add content with save_section; replace the starter summary.md "
-        "and apply.md with write_topic_file.",
+        "next": "Add content with save_section; replace the starter summary.md and apply.md with write_topic_file.",
     }
 
 
@@ -217,11 +208,7 @@ def _save_section(topic: str, title: str, content: str) -> dict:
     sections_dir.mkdir(exist_ok=True)
     # Highest existing number + 1, not count + 1: after a section is deleted,
     # count + 1 would reuse a number that is still taken.
-    numbers = [
-        int(p.name.split("-")[0])
-        for p in sections_dir.glob("*.md")
-        if p.name.split("-")[0].isdigit()
-    ]
+    numbers = [int(p.name.split("-")[0]) for p in sections_dir.glob("*.md") if p.name.split("-")[0].isdigit()]
     number = max(numbers, default=0) + 1
     section_file = sections_dir / f"{number:02d}-{_slugify(title)}.md"
     _atomic_write(section_file, f"# {title}\n\n{content}\n")
@@ -270,9 +257,15 @@ def rebuild_index() -> dict:
             lines, first = INDEX_TEMPLATE.splitlines(), 2
         head = lines[: first + 2]  # title, header row and separator, in whatever language
 
-        folders = {
-            p.name for p in KB_DIR.iterdir() if p.is_dir() and SLUG_RE.fullmatch(p.name) and (p / "summary.md").exists()
-        } if KB_DIR.exists() else set()
+        folders = (
+            {
+                p.name
+                for p in KB_DIR.iterdir()
+                if p.is_dir() and SLUG_RE.fullmatch(p.name) and (p / "summary.md").exists()
+            }
+            if KB_DIR.exists()
+            else set()
+        )
         known = [r for r in rows if r["topic"] in folders]
         removed = [r["topic"] for r in rows if r["topic"] not in folders]
         added = sorted(folders - {r["topic"] for r in rows})
@@ -439,8 +432,7 @@ def _validate_content(text: str, field: str) -> str:
         raise ValueError(f"The {field} cannot be empty.")
     if len(text) > MAX_CONTENT_CHARS:
         raise ValueError(
-            f"The {field} has {len(text)} characters; the limit is {MAX_CONTENT_CHARS}. "
-            "Split it into more sections."
+            f"The {field} has {len(text)} characters; the limit is {MAX_CONTENT_CHARS}. Split it into more sections."
         )
     return text
 
@@ -516,11 +508,7 @@ def _normalize(text: str) -> str:
 
 
 def _match_query_content(terms: list[str], content: str) -> list[str]:
-    return [
-        line.strip()[:200]
-        for line in content.splitlines()
-        if any(term in _normalize(line) for term in terms)
-    ]
+    return [line.strip()[:200] for line in content.splitlines() if any(term in _normalize(line) for term in terms)]
 
 
 def _files_by_topic(topic: str) -> list[Path]:

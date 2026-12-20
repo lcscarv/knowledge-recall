@@ -121,6 +121,7 @@ then run `uv lock` and `uv lock --script plugin/server/kb_server.py` (a test fai
 ```bash
 uv sync                                                  # dev environment in .venv
 uv run pytest                                            # on temporary copies of tests/fixtures
+uv run ruff check . && uv run ruff format --check .         # lint and format, config in pyproject.toml
 uv run fastmcp list plugin/server/kb_server.py --resources --prompts
 uv run fastmcp dev inspector plugin/server/kb_server.py
 claude plugin validate plugin && claude plugin validate .
