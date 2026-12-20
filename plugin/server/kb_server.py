@@ -7,6 +7,7 @@
 All reading, writing, validation and search logic lives in kb.py.
 """
 
+import os
 from typing import Literal
 
 from fastmcp import FastMCP
@@ -15,22 +16,27 @@ from pydantic import Field
 import kb
 import viewer
 
-# Clients may load tools on demand and show only their names up front;
-# the server instructions stay visible, so they carry the "when to use" signal.
-mcp = FastMCP(
-    "recall",
-    instructions="""The user's personal knowledge base: notes on topics they studied, kept as markdown files.
+# KB_READ_ONLY=1 hides every tool tagged "write": for agents that only consult the notes.
+READ_ONLY = os.environ.get("KB_READ_ONLY", "").strip().lower() in {"1", "true", "yes"}
+
+INSTRUCTIONS = """The user's personal knowledge base: notes on topics they studied, kept as markdown files.
 Use these tools whenever the user asks to recall, review or look up something they studied or noted
 ("what did I learn about...", "where did I note...", "remind me..."), instead of answering from
 general knowledge or reading the files directly.
 When the user works in a project whose technology matches a topic (e.g. *.tf files -> a Terraform topic)
 and asks for a review, audit or setup, call get_apply for that topic and check the project against it.
-To save something new, write only after the user approved the exact content: create_topic for a new subject,
+"""
+WRITE_INSTRUCTIONS = """To save something new, write only after the user approved the exact content: create_topic for a new subject,
 save_section for each idea, then write_topic_file to keep summary.md and apply.md in sync.
 To browse the notes as a page, call build_notes_page.
 The format to follow is in the kb://format resource. If list_topics returns nothing, the base is empty:
-offer to start it by saving what the user is learning.""",
-)
+offer to start it by saving what the user is learning."""
+READ_ONLY_INSTRUCTIONS = """This server is read-only: notes can be looked up and quizzed on, not created or changed.
+If list_topics returns nothing, the base is empty."""
+
+# Clients may load tools on demand and show only their names up front;
+# the server instructions stay visible, so they carry the "when to use" signal.
+mcp = FastMCP("recall", instructions=INSTRUCTIONS + (READ_ONLY_INSTRUCTIONS if READ_ONLY else WRITE_INSTRUCTIONS))
 
 TOPIC_PARAM = 'Topic identifier exactly as returned by list_topics (lowercase slug, e.g. "terraform")'
 LANGUAGE_NOTE = "Notes may be written in any language; read and quote them as they are."
@@ -123,6 +129,7 @@ def search_notes(
 
 @mcp.tool(
     name="create_topic",
+    tags={"write"},
     description="""Create a new, empty topic in the user's knowledge base and add it to the index.
 Use only for a subject that has no topic yet (check list_topics first) and only after the user approved saving it.
 Creates a starter summary.md and apply.md; fill them with write_topic_file and add content with save_section.
@@ -140,6 +147,7 @@ def create_topic(
 
 @mcp.tool(
     name="save_section",
+    tags={"write"},
     description="""Save one detailed section (one idea) to an existing topic of the user's knowledge base.
 Use after the user approved the exact content to save. The section number, file name and index are handled for you.
 Returns the new section number; then update the section list in summary.md with write_topic_file.""",
@@ -157,6 +165,7 @@ def save_section(
 
 @mcp.tool(
     name="write_topic_file",
+    tags={"write"},
     description="""Replace the whole summary.md or apply.md of an existing topic in the user's knowledge base.
 Use to keep the summary's key points and numbered section list in sync after save_section,
 or to add checklist items to apply.md. Read the current file first (get_summary or get_apply)
@@ -176,6 +185,7 @@ def write_topic_file(
 
 @mcp.tool(
     name="delete_section",
+    tags={"write"},
     description="""Delete one section of a topic in the user's knowledge base.
 Use only after the user approved removing that exact section. A copy is kept in the knowledge
 base's .history folder. Other sections keep their numbers (numbers are never reused or shifted).
@@ -193,6 +203,7 @@ def delete_section(
 
 @mcp.tool(
     name="rename_section",
+    tags={"write"},
     description="""Change the title of one section in the user's knowledge base; its number and content stay.
 Use after the user approved the new title. Renames the file to match and keeps a copy of the old one.
 Then update the title in the section list in summary.md with write_topic_file.""",
@@ -208,6 +219,7 @@ def rename_section(
 
 @mcp.tool(
     name="rename_topic",
+    tags={"write"},
     description="""Rename a topic's identifier (its folder and index row) in the user's knowledge base.
 Use after the user approved the new name. The title inside summary.md is not changed (use write_topic_file
 for that). Links to the old name stop working and checklist marks on the notes page reset.""",
@@ -224,6 +236,7 @@ def rename_topic(
 
 @mcp.tool(
     name="rebuild_index",
+    tags={"write"},
     description="""Repair the index of the user's knowledge base so it matches the topic folders on disk.
 Use when a tool reports a malformed index row or a topic whose folder is missing, or after the user
 edited, added or deleted topic folders by hand. Keeps each topic's summary line and date, adds folders
@@ -237,6 +250,7 @@ def rebuild_index() -> dict:
 
 @mcp.tool(
     name="build_notes_page",
+    tags={"write"},
     description="""Build a single-file HTML page with the whole knowledge base (topics, key points,
 collapsible sections, project checklists, search) at <knowledge base>/.viewer/notes.html.
 Use when the user wants to browse or share their notes as a page, and after saving notes
@@ -364,6 +378,9 @@ About the questions:
   you may use it to go deeper, but do not ask about anything that is not in my notes.
 - Start now with question 1."""
 
+
+if READ_ONLY:
+    mcp.disable(tags={"write"})
 
 if __name__ == "__main__":
     mcp.run(transport="stdio")

@@ -1,6 +1,7 @@
 """MCP layer, through an in-memory client: what Claude actually sees and can send."""
 
 import ast
+import importlib
 import re
 import shutil
 import tomllib
@@ -78,3 +79,45 @@ def test_fastmcp_pin_is_the_same_in_pyproject_and_the_plugin_script():
     script_deps = re.search(r"^# dependencies = (\[.*\])$", header, re.M).group(1)
 
     assert pyproject["project"]["dependencies"] == ast.literal_eval(script_deps)
+
+
+@pytest.fixture
+async def read_only_client(en_kb, monkeypatch):
+    """The server as an agent started with KB_READ_ONLY=1 sees it."""
+    monkeypatch.setenv("KB_READ_ONLY", "1")
+    server = importlib.reload(kb_server)
+    try:
+        async with Client(server.mcp) as c:
+            yield c
+    finally:
+        monkeypatch.delenv("KB_READ_ONLY")
+        importlib.reload(kb_server)
+
+
+async def test_read_only_mode_exposes_only_the_read_tools(read_only_client):
+    assert {t.name for t in await read_only_client.list_tools()} == READ_TOOLS
+
+
+async def test_read_only_mode_refuses_a_write_even_when_called_by_name(read_only_client, en_kb):
+    before = (en_kb / "index.md").read_text(encoding="utf-8")
+    with pytest.raises(Exception, match="create_topic"):
+        await read_only_client.call_tool("create_topic", {"topic": "k8s", "description": "Pods"})
+    assert not (en_kb / "k8s").exists()
+    assert (en_kb / "index.md").read_text(encoding="utf-8") == before
+
+
+async def test_read_only_mode_keeps_resources_and_the_quiz_prompt(read_only_client):
+    assert [p.name for p in await read_only_client.list_prompts()] == ["quiz_me"]
+    summary = await read_only_client.read_resource("kb://docker/summary")
+    assert "Docker" in summary[0].text
+
+
+async def test_read_only_mode_tells_the_model_it_cannot_write(read_only_client):
+    instructions = read_only_client.instructions
+    assert "read-only" in instructions
+    assert "create_topic" not in instructions
+
+
+async def test_normal_mode_instructions_still_explain_how_to_save(client):
+    assert "create_topic" in client.instructions
+    assert "read-only" not in client.instructions
