@@ -33,7 +33,7 @@ from claude_agent_sdk import (
 )
 
 SERVER = Path(__file__).resolve().parent.parent / "plugin" / "server" / "kb_server.py"
-READ_TOOLS = ["list_topics", "get_summary", "get_section", "get_apply", "search_notes"]
+READ_TOOLS = ["list_topics", "list_tags", "get_summary", "get_section", "get_apply", "search_notes"]
 # The read tools skip can_use_tool on purpose (allowed_tools): only writes need approval.
 warnings.filterwarnings("ignore", category=CanUseToolShadowedWarning)
 

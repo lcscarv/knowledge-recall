@@ -77,7 +77,7 @@ def test_tags_survive_every_write_that_rewrites_the_row(en_kb):
 
 
 def test_list_topics_filters_by_tag(en_kb):
-    kb.create_topic("python-typing", "Type hints and mypy")
+    kb.create_topic("python-typing", "Type hints and mypy", ["python"])
     kb.set_topic_tags("docker", ["containers"])
     kb.set_topic_tags("python-typing", ["python", "tooling"])
 
@@ -122,11 +122,11 @@ def test_the_base_tags_md_replaces_the_default_vocabulary(en_kb):
 
 def test_create_topic_writes_the_five_column_format(make_kb):
     base = make_kb(None)
-    kb.create_topic("docker", "Images and layers")
+    kb.create_topic("docker", "Images and layers", ["containers"])
     assert index_lines(base)[2:5] == [
         "| Topic | Summary | Sections | Updated | Tags |",
         "|---|---|---|---|---|",
-        f"| docker | Images and layers | 0 | {kb.date.today().isoformat()} |  |",
+        f"| docker | Images and layers | 0 | {kb.date.today().isoformat()} | containers |",
     ]
 
 
@@ -134,7 +134,7 @@ def test_a_write_to_an_old_index_upgrades_every_row_and_leaves_malformed_ones(en
     index = en_kb / "index.md"
     index.write_text(index.read_text(encoding="utf-8") + "| Bad Name | x | y | z |\n", encoding="utf-8")
 
-    kb.create_topic("git", "Commits")
+    kb.create_topic("git", "Commits", ["tooling"])
 
     lines = index_lines(en_kb)
     assert lines[4] == "| Topic | Summary | Sections | Updated | Tags |"

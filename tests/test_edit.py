@@ -48,7 +48,7 @@ def test_rename_topic_moves_folder_history_and_index_row_and_leaves_the_title(en
 
 
 def test_rename_topic_refuses_a_name_already_in_use(en_kb):
-    kb.create_topic("podman", "Daemonless containers.")
+    kb.create_topic("podman", "Daemonless containers.", ["containers"])
     with pytest.raises(ValueError, match="^Topic 'podman' already exists"):
         kb.rename_topic("docker", "podman")
 

@@ -155,6 +155,18 @@ def read_tags() -> list[dict]:
     return tags
 
 
+def list_tags() -> dict:
+    """The vocabulary with how many topics use each tag, and whether it is still the default list."""
+    usage: dict[str, int] = {}
+    for row in list_topics():
+        for tag in row["tags"]:
+            usage[tag] = usage.get(tag, 0) + 1
+    return {
+        "source": "base" if (KB_DIR / "tags.md").exists() else "default",
+        "tags": [{**t, "topics": usage.get(t["tag"], 0)} for t in read_tags()],
+    }
+
+
 def _ensure_tags_file() -> Path:
     """Copy the default vocabulary into the base the first time tags are written."""
     path = KB_DIR / "tags.md"
@@ -291,14 +303,15 @@ def search(query: str) -> dict:
     return {"total_matches": len(matches), "results": matches[:MAX_RESULTS]}
 
 
-def create_topic(topic: str, description: str) -> dict:
+def create_topic(topic: str, description: str, tags: list[str]) -> dict:
     _validate_new_slug(topic)
     description = _validate_table_cell(description, "description")
+    tags = _validate_tags(tags)
     with _write_lock():
-        return _create_topic(topic, description)
+        return _create_topic(topic, description, tags)
 
 
-def _create_topic(topic: str, description: str) -> dict:
+def _create_topic(topic: str, description: str, tags: list[str]) -> dict:
     existing = [t["topic"] for t in list_topics()]
     topic_dir = KB_DIR / topic
     if topic in existing or topic_dir.exists():
@@ -313,12 +326,14 @@ def _create_topic(topic: str, description: str) -> dict:
     _atomic_write(topic_dir / "summary.md", f"# {title}\n\n{description}\n")
     _atomic_write(topic_dir / "apply.md", f"# {title}\n")
 
+    _ensure_tags_file()
     lines = index_file.read_text(encoding="utf-8").splitlines()
-    row = {"topic": topic, "summary": description, "sections": 0, "updated_at": date.today().isoformat(), "tags": []}
+    row = {"topic": topic, "summary": description, "sections": 0, "updated_at": date.today().isoformat(), "tags": tags}
     _write_index([*lines, _format_row(row)])
 
     return {
         "topic": topic,
+        "tags": tags,
         "created": ["summary.md", "apply.md", "sections/"],
         "next": "Add content with save_section; replace the starter summary.md and apply.md with write_topic_file.",
     }

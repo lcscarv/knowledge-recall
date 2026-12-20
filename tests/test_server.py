@@ -16,9 +16,11 @@ import kb_server
 pytestmark = pytest.mark.anyio
 
 ROOT = Path(__file__).resolve().parent.parent
-READ_TOOLS = {"list_topics", "get_summary", "get_section", "get_apply", "search_notes"}
+READ_TOOLS = {"list_topics", "list_tags", "get_summary", "get_section", "get_apply", "search_notes"}
 WRITE_TOOLS = {
     "create_topic",
+    "set_topic_tags",
+    "add_tag",
     "save_section",
     "write_topic_file",
     "delete_section",
@@ -73,6 +75,48 @@ async def test_tool_errors_reach_the_client_as_tool_errors_without_absolute_path
     assert str(en_kb) not in result.content[0].text
 
 
+async def test_create_topic_requires_tags_in_its_schema(client):
+    tool = next(t for t in await client.list_tools() if t.name == "create_topic")
+    assert "tags" in tool.input_schema["required"]
+    assert tool.input_schema["properties"]["tags"]["type"] == "array"
+
+
+async def test_create_topic_without_tags_is_refused_and_writes_nothing(client, en_kb):
+    result = await client.call_tool("create_topic", {"topic": "k8s", "description": "Pods"}, raise_on_error=False)
+    assert result.is_error
+    assert not (en_kb / "k8s").exists()
+
+
+async def test_an_unknown_tag_comes_back_with_the_valid_list_and_what_to_ask(client, en_kb):
+    result = await client.call_tool(
+        "create_topic", {"topic": "k8s", "description": "Pods", "tags": ["kubernetes"]}, raise_on_error=False
+    )
+    assert result.is_error
+    text = result.content[0].text
+    assert "Unknown tag(s): kubernetes" in text and "containers" in text and "add_tag" in text
+    assert not (en_kb / "k8s").exists() and not (en_kb / "tags.md").exists()
+
+
+async def test_tagging_through_the_server_and_filtering_by_tag(client):
+    tags = (await client.call_tool("list_tags", {})).structured_content
+    assert tags["source"] == "default"
+    assert all(t["topics"] == 0 for t in tags["tags"])
+
+    await client.call_tool("set_topic_tags", {"topic": "docker", "tags": ["containers", "devops"]})
+    await client.call_tool("create_topic", {"topic": "k8s", "description": "Pods", "tags": ["containers"]})
+
+    tags = (await client.call_tool("list_tags", {})).structured_content
+    assert tags["source"] == "base"
+    assert {t["tag"]: t["topics"] for t in tags["tags"]}["containers"] == 2
+    devops = (await client.call_tool("list_topics", {"tag": "devops"})).structured_content["result"]
+    assert [t["topic"] for t in devops] == ["docker"]
+    assert len((await client.call_tool("list_topics", {})).structured_content["result"]) == 2
+
+
+async def test_normal_mode_instructions_say_to_ask_before_adding_a_tag(client):
+    assert "add_tag only after they approved" in client.instructions
+
+
 def test_fastmcp_pin_is_the_same_in_pyproject_and_the_plugin_script():
     pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     header = (ROOT / "plugin" / "server" / "kb_server.py").read_text(encoding="utf-8")
@@ -101,7 +145,9 @@ async def test_read_only_mode_exposes_only_the_read_tools(read_only_client):
 async def test_read_only_mode_refuses_a_write_even_when_called_by_name(read_only_client, en_kb):
     before = (en_kb / "index.md").read_text(encoding="utf-8")
     with pytest.raises(Exception, match="create_topic"):
-        await read_only_client.call_tool("create_topic", {"topic": "k8s", "description": "Pods"})
+        await read_only_client.call_tool(
+            "create_topic", {"topic": "k8s", "description": "Pods", "tags": ["containers"]}
+        )
     assert not (en_kb / "k8s").exists()
     assert (en_kb / "index.md").read_text(encoding="utf-8") == before
 

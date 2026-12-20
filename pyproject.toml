@@ -29,5 +29,9 @@ target-version = "py312"
 select = ["E", "F", "W", "I", "UP", "B"]
 ignore = ["E501"]  # the formatter wraps code; long lines left are strings (the page template)
 
+[tool.ruff.lint.flake8-bugbear]
+# Tool parameters declare their schema as `x: T = Field(...)`; Field returns a description, not a shared mutable value.
+extend-immutable-calls = ["pydantic.Field"]
+
 [tool.ruff.lint.isort]
 known-first-party = ["kb", "viewer", "kb_server"]

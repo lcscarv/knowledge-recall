@@ -11,7 +11,7 @@ import kb
 
 def test_create_topic_in_a_missing_base_creates_the_index_and_topic_files(make_kb, today):
     base = make_kb(None)
-    kb.create_topic("aws-networking", "VPC, subnets and routes")
+    kb.create_topic("aws-networking", "VPC, subnets and routes", ["aws", "networking"])
 
     assert (base / "index.md").exists()
     assert (base / "aws-networking" / "summary.md").exists()
@@ -23,18 +23,18 @@ def test_create_topic_in_a_missing_base_creates_the_index_and_topic_files(make_k
             "summary": "VPC, subnets and routes",
             "sections": 0,
             "updated_at": today,
-            "tags": [],
+            "tags": ["aws", "networking"],
         }
     ]
 
 
 def test_create_topic_appends_to_the_index_without_losing_topics(en_kb):
-    kb.create_topic("k8s", "Pods")
+    kb.create_topic("k8s", "Pods", ["containers"])
     assert [t["topic"] for t in kb.list_topics()] == ["docker", "k8s"]
 
 
 def test_new_topic_summary_is_readable_right_away(en_kb):
-    kb.create_topic("k8s", "Pods")
+    kb.create_topic("k8s", "Pods", ["containers"])
     assert kb.read_summary("k8s") == "# K8s\n\nPods\n"
 
 
@@ -55,12 +55,12 @@ def test_new_topic_summary_is_readable_right_away(en_kb):
 )
 def test_create_topic_rejects_names_that_are_not_safe_slugs(en_kb, name):
     with pytest.raises(ValueError, match="^" + re.escape(f"Invalid topic name '{name}'")):
-        kb.create_topic(name, "desc")
+        kb.create_topic(name, "desc", ["containers"])
 
 
 def test_create_topic_refuses_to_overwrite_an_existing_topic(en_kb):
     with pytest.raises(ValueError, match="^Topic 'docker' already exists"):
-        kb.create_topic("docker", "again")
+        kb.create_topic("docker", "again", ["containers"])
 
 
 @pytest.mark.parametrize(
@@ -74,12 +74,12 @@ def test_create_topic_refuses_to_overwrite_an_existing_topic(en_kb):
 )
 def test_create_topic_rejects_descriptions_that_break_the_index(en_kb, description, error):
     with pytest.raises(ValueError, match="^" + re.escape(error)):
-        kb.create_topic("k8s", description)
+        kb.create_topic("k8s", description, ["containers"])
 
 
 def test_rejected_create_topic_leaves_no_folder_behind(en_kb):
     with pytest.raises(ValueError):
-        kb.create_topic("k8s", "a | b")
+        kb.create_topic("k8s", "a | b", ["containers"])
     assert not (en_kb / "k8s").exists()
 
 
@@ -103,7 +103,7 @@ def test_save_section_caps_the_file_name_of_a_long_title(en_kb):
 
 
 def test_first_section_of_a_new_topic_is_01(en_kb):
-    kb.create_topic("k8s", "Pods")
+    kb.create_topic("k8s", "Pods", ["containers"])
     assert kb.save_section("k8s", "Pods", "x")["file"] == "sections/01-pods.md"
 
 

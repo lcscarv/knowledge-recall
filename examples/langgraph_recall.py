@@ -39,6 +39,8 @@ from langgraph.types import Command
 SERVER = Path(__file__).resolve().parent.parent / "plugin" / "server" / "kb_server.py"
 WRITE_TOOLS = {
     "create_topic",
+    "set_topic_tags",
+    "add_tag",
     "save_section",
     "write_topic_file",
     "delete_section",
@@ -79,7 +81,13 @@ def dry_run_model() -> ScriptedModel:
         AIMessage(content="", tool_calls=[{"name": "list_topics", "args": {}, "id": "call-1"}]),
         AIMessage(
             content="",
-            tool_calls=[{"name": "create_topic", "args": {"topic": "k8s", "description": "Pods"}, "id": "call-2"}],
+            tool_calls=[
+                {
+                    "name": "create_topic",
+                    "args": {"topic": "k8s", "description": "Pods", "tags": ["containers"]},
+                    "id": "call-2",
+                }
+            ],
         ),
         AIMessage(content="Done."),
     ]

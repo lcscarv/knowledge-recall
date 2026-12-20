@@ -25,9 +25,13 @@ Use these tools whenever the user asks to recall, review or look up something th
 general knowledge or reading the files directly.
 When the user works in a project whose technology matches a topic (e.g. *.tf files -> a Terraform topic)
 and asks for a review, audit or setup, call get_apply for that topic and check the project against it.
+Topics carry 1 to 3 tags from a fixed vocabulary (list_tags); to look at one area ("what did I study about AWS?"),
+call list_topics with that tag.
 """
 WRITE_INSTRUCTIONS = """To save something new, write only after the user approved the exact content: create_topic for a new subject,
 save_section for each idea, then write_topic_file to keep summary.md and apply.md in sync.
+Every topic needs 1 to 3 tags from list_tags. If no tag fits, or a tag is refused as unknown, ask the user
+whether to use an existing tag or add a new one; call add_tag only after they approved it.
 To browse the notes as a page, call build_notes_page.
 The format to follow is in the kb://format resource. If list_topics returns nothing, the base is empty:
 offer to start it by saving what the user is learning."""
@@ -51,11 +55,32 @@ Returns one entry per topic:
 - topic: identifier to pass to other tools (lowercase slug, e.g. "terraform", "aws-networking")
 - summary: one-line description of what the topic covers
 - sections: number of detailed sections available
-- updated_at: last update date (YYYY-MM-DD)""",
+- updated_at: last update date (YYYY-MM-DD)
+- tags: the topic's tags (lowercase English slugs); empty for topics saved before tags existed
+With `tag`, returns only the topics that have it.""",
     annotations={"readOnlyHint": True},
 )
-def list_topics() -> list[dict]:
-    return kb.list_topics()
+def list_topics(
+    tag: str | None = Field(
+        default=None, description='Only topics with this tag, as listed by list_tags (e.g. "aws"); omit for all topics'
+    ),
+) -> list[dict]:
+    return kb.list_topics(tag)
+
+
+@mcp.tool(
+    name="list_tags",
+    description="""List the tags a topic can have: the user's controlled vocabulary.
+Call before create_topic or set_topic_tags to pick tags, and to see which areas the notes cover.
+Returns {"source": "base" | "default", "tags": [...]}; source "default" means the user has not set up their own list yet.
+Each tag has:
+- tag: the slug to pass to other tools
+- description: what belongs under it
+- topics: how many topics use it""",
+    annotations={"readOnlyHint": True},
+)
+def list_tags() -> dict:
+    return kb.list_tags()
 
 
 @mcp.tool(
@@ -133,7 +158,7 @@ def search_notes(
     description="""Create a new, empty topic in the user's knowledge base and add it to the index.
 Use only for a subject that has no topic yet (check list_topics first) and only after the user approved saving it.
 Creates a starter summary.md and apply.md; fill them with write_topic_file and add content with save_section.
-Fails if the topic already exists or the name is not a lowercase slug.""",
+Fails if the topic already exists, the name is not a lowercase slug, or a tag is not in list_tags.""",
     annotations={"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False},
 )
 def create_topic(
@@ -141,8 +166,44 @@ def create_topic(
         description='New topic identifier: lowercase letters, digits and single hyphens, up to 50 characters (e.g. "aws-networking")'
     ),
     description: str = Field(description="One-line summary shown in the topic index; no '|' and no line breaks"),
+    tags: list[str] = Field(
+        description=f'1 to {kb.MAX_TAGS} tags from list_tags, the areas the topic belongs to (e.g. ["aws", "networking"])'
+    ),
 ) -> dict:
-    return kb.create_topic(topic, description)
+    return kb.create_topic(topic, description, tags)
+
+
+@mcp.tool(
+    name="set_topic_tags",
+    tags={"write"},
+    description=f"""Replace the tags of an existing topic in the user's knowledge base.
+Use to tag a topic saved before tags existed, or to reclassify one, only after the user approved the new tags.
+Takes 1 to {kb.MAX_TAGS} tags from list_tags; an unknown tag is refused with the list of valid ones.
+The topic's Updated date is kept. Returns the new and the previous tags.""",
+    annotations={"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True},
+)
+def set_topic_tags(
+    topic: str = Field(description=TOPIC_PARAM),
+    tags: list[str] = Field(description=f"1 to {kb.MAX_TAGS} tags from list_tags; they replace the current ones"),
+) -> dict:
+    return kb.set_topic_tags(topic, tags)
+
+
+@mcp.tool(
+    name="add_tag",
+    tags={"write"},
+    description="""Add a new tag to the user's tag vocabulary (tags.md in the knowledge base).
+Use only after the user approved the new tag, when no existing tag from list_tags fits.
+The previous tags.md is kept in the knowledge base's .history folder. Fails if the tag already exists.""",
+    annotations={"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False},
+)
+def add_tag(
+    tag: str = Field(
+        description=f'Lowercase English words joined by hyphens, up to {kb.MAX_TAG_LENGTH} characters (e.g. "kubernetes")'
+    ),
+    description: str = Field(description="One line saying what belongs under this tag"),
+) -> dict:
+    return kb.add_tag(tag, description)
 
 
 @mcp.tool(
