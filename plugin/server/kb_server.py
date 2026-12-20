@@ -177,6 +177,50 @@ def write_topic_file(
 
 
 @mcp.tool(
+    name="delete_section",
+    description="""Delete one section of a topic in the user's knowledge base.
+Use only after the user approved removing that exact section. A copy is kept in the knowledge
+base's .history folder. Other sections keep their numbers (numbers are never reused or shifted).
+Then remove the section from the section list in summary.md with write_topic_file.""",
+    annotations={"readOnlyHint": False, "destructiveHint": True, "idempotentHint": False},
+)
+def delete_section(
+    topic: str = Field(description=TOPIC_PARAM),
+    section_number: int = Field(description="Section number as shown in get_summary's section list (e.g. 3 for '03 ...')"),
+) -> dict:
+    return kb.delete_section(topic, section_number)
+
+
+@mcp.tool(
+    name="rename_section",
+    description="""Change the title of one section in the user's knowledge base; its number and content stay.
+Use after the user approved the new title. Renames the file to match and keeps a copy of the old one.
+Then update the title in the section list in summary.md with write_topic_file.""",
+    annotations={"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True},
+)
+def rename_section(
+    topic: str = Field(description=TOPIC_PARAM),
+    section_number: int = Field(description="Section number as shown in get_summary's section list"),
+    new_title: str = Field(description="New short section title, one line"),
+) -> dict:
+    return kb.rename_section(topic, section_number, new_title)
+
+
+@mcp.tool(
+    name="rename_topic",
+    description="""Rename a topic's identifier (its folder and index row) in the user's knowledge base.
+Use after the user approved the new name. The title inside summary.md is not changed (use write_topic_file
+for that). Links to the old name stop working and checklist marks on the notes page reset.""",
+    annotations={"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False},
+)
+def rename_topic(
+    topic: str = Field(description=TOPIC_PARAM),
+    new_topic: str = Field(description="New identifier: lowercase letters, digits and single hyphens, up to 50 characters"),
+) -> dict:
+    return kb.rename_topic(topic, new_topic)
+
+
+@mcp.tool(
     name="rebuild_index",
     description="""Repair the index of the user's knowledge base so it matches the topic folders on disk.
 Use when a tool reports a malformed index row or a topic whose folder is missing, or after the user

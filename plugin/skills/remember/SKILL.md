@@ -54,6 +54,18 @@ structure, what goes in and what stays out.
 8. **Confirm** with the topics and section numbers written, and how to use them:
    ask "what did I learn about <topic>?" or run the `quiz_me` prompt.
 
+## Correcting notes
+
+When the user asks to remove a section, retitle it or rename a topic:
+
+1. Show exactly what changes: the section or topic, its current and new name, and
+   the summary.md lines that will be updated. Wait for approval.
+2. Use `delete_section`, `rename_section` or `rename_topic`; never move or delete
+   files directly. Section numbers are never shifted: a deleted number stays unused.
+3. Update the section list in `summary.md` with `write_topic_file`.
+4. For `rename_topic`, tell the user that links to the old name stop working and that
+   checklist marks on the notes page reset.
+
 ## When there is nothing durable
 
 Say so and write nothing. A small, reliable base is worth more than a big one.

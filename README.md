@@ -84,6 +84,7 @@ plugin/
 | Tool | `create_topic(topic, description)` | start a new topic |
 | Tool | `save_section(topic, title, content)` | add a section; numbering and index are handled |
 | Tool | `write_topic_file(topic, file, content)` | replace a topic's `summary.md` or `apply.md` |
+| Tool | `delete_section`, `rename_section`, `rename_topic` | correct notes; copies go to `.history/`, section numbers never shift |
 | Tool | `rebuild_index` | repair the index after folders were edited by hand; recounts sections |
 | Tool | `build_notes_page(language, artifact_url)` | write `.viewer/notes.html` with the whole base; remembers where it was published |
 | Resource | `kb://format`, `kb://index` | the writing format and the topic table |

@@ -121,6 +121,10 @@ def read_apply(topic: str) -> str:
 
 def read_section(topic: str, section_number: int) -> str:
     validate_topic(topic)
+    return _section_path(topic, section_number).read_text(encoding="utf-8")
+
+
+def _section_path(topic: str, section_number: int) -> Path:
     section_path = KB_DIR / topic / "sections"
     matches = list(section_path.glob(f"{section_number:02d}-*.md"))
     if not matches:
@@ -128,8 +132,7 @@ def read_section(topic: str, section_number: int) -> str:
         raise ValueError(
             f"Section {section_number} not found for topic '{topic}'. Available sections: {', '.join(available_sections)}"
         )
-
-    return matches[0].read_text(encoding="utf-8")
+    return matches[0]
 
 
 def search(query: str) -> dict:
@@ -295,6 +298,78 @@ def rebuild_index() -> dict:
     }
 
 
+def delete_section(topic: str, section_number: int) -> dict:
+    """Remove one section, keeping a copy in .history/. Numbers are not reused or shifted:
+    they identify sections in links (#topic--NN)."""
+    validate_topic(topic)
+    with _write_lock():
+        path = _section_path(topic, section_number)
+        previous = _save_history(topic, path, f"section-{path.stem}")
+        path.unlink()
+        _update_index_row(topic)
+    return {
+        "topic": topic,
+        "deleted": f"sections/{path.name}",
+        "previous_version": previous,
+        "next": f"Remove section {section_number:02d} from the section list in summary.md with write_topic_file.",
+    }
+
+
+def rename_section(topic: str, section_number: int, new_title: str) -> dict:
+    """Change a section's title heading and file name; its number stays."""
+    validate_topic(topic)
+    new_title = _validate_single_line(new_title, "title")
+    slug = _slugify(new_title)
+    with _write_lock():
+        path = _section_path(topic, section_number)
+        text = path.read_text(encoding="utf-8")
+        if text.startswith("# "):
+            rest = text.split("\n", 1)[1] if "\n" in text else "\n"
+            new_text = f"# {new_title}\n{rest}"
+        else:
+            new_text = f"# {new_title}\n\n{text}"
+        new_path = path.with_name(f"{section_number:02d}-{slug}.md")
+        previous = _save_history(topic, path, f"section-{path.stem}")
+        _atomic_write(new_path, new_text)
+        if new_path != path:
+            path.unlink()
+        _update_index_row(topic)
+    return {
+        "topic": topic,
+        "section": section_number,
+        "file": f"sections/{new_path.name}",
+        "previous_version": previous,
+        "next": "Update this section's title in the section list in summary.md with write_topic_file.",
+    }
+
+
+def rename_topic(topic: str, new_topic: str) -> dict:
+    """Rename a topic's folder, history and index row together. The title inside summary.md is not touched."""
+    validate_topic(topic)
+    _validate_new_slug(new_topic)
+    with _write_lock():
+        if new_topic in [t["topic"] for t in list_topics()] or (KB_DIR / new_topic).exists():
+            raise ValueError(f"Topic '{new_topic}' already exists. Choose another name.")
+        os.rename(KB_DIR / topic, KB_DIR / new_topic)
+        history = KB_DIR / ".history" / topic
+        if history.exists():
+            os.rename(history, KB_DIR / ".history" / new_topic)
+        index_file = KB_DIR / "index.md"
+        lines = index_file.read_text(encoding="utf-8").splitlines()
+        for i, line in enumerate(lines):
+            cells = line.split("|")
+            if line.startswith("|") and len(cells) >= 6 and cells[1].strip() == topic:
+                lines[i] = f"| {new_topic} | {cells[2].strip()} | {cells[3].strip()} | {date.today().isoformat()} |"
+                break
+        _atomic_write(index_file, "\n".join(lines) + "\n")
+    return {
+        "old_topic": topic,
+        "new_topic": new_topic,
+        "note": "Links to the old name (#" + topic + ") stop working, and checklist marks on the notes page "
+        "are stored per topic name, so they reset. If this stopped halfway, rebuild_index repairs the index.",
+    }
+
+
 @contextmanager
 def _write_lock():
     """One writer at a time: numbering and the index are read-modify-write."""
@@ -302,7 +377,7 @@ def _write_lock():
     if fcntl is None:
         yield
         return
-    with open(KB_DIR / ".lock", "w") as lock_file:
+    with open(KB_DIR / ".lock", "w", encoding="utf-8") as lock_file:
         fcntl.flock(lock_file, fcntl.LOCK_EX)
         try:
             yield
@@ -325,16 +400,22 @@ def _atomic_write(path: Path, text: str) -> None:
         raise
 
 
-def _save_history(topic: str, path: Path) -> str | None:
-    """Copy the current file to .history/<topic>/ before it is replaced; keep the last HISTORY_KEEP."""
+def _save_history(topic: str, path: Path, prefix: str | None = None) -> str | None:
+    """Copy the current file to .history/<topic>/ before it is replaced or removed.
+
+    Copies are named <prefix>-<timestamp>.md (prefix: "summary", "apply" or
+    "section-NN-slug"); the last HISTORY_KEEP per prefix are kept.
+    """
     if not path.exists():
         return None
+    prefix = prefix or path.stem
     folder = KB_DIR / ".history" / topic
     folder.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%dT%H%M%S%f")
-    copy = folder / f"{path.stem}-{stamp}.md"
+    copy = folder / f"{prefix}-{stamp}.md"
     shutil.copy2(path, copy)
-    for old in sorted(folder.glob(f"{path.stem}-*.md"))[:-HISTORY_KEEP]:
+    # "-2*": the timestamp must follow the prefix, so "section-03-tags" never prunes "section-03-tags-extra".
+    for old in sorted(folder.glob(f"{prefix}-2*.md"))[:-HISTORY_KEEP]:
         old.unlink()
     return str(copy.relative_to(KB_DIR))
 

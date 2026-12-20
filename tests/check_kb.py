@@ -337,6 +337,78 @@ check(
     True,
 )
 
+# --- delete and rename ---
+
+
+def delete_first(base):
+    before = kb.read_section("docker", 1)
+    result = kb.delete_section("docker", 1)
+    remaining = sorted(p.name[:2] for p in (base / "docker" / "sections").glob("*.md"))
+    copy = (base / result["previous_version"]).read_text(encoding="utf-8")
+    count = kb.list_topics()[0]["sections"]
+    after_save = kb.save_section("docker", "Networks", "Body.")["section"]
+    return remaining, count, copy == before, after_save
+
+
+check(
+    "delete_section keeps a copy, never shifts numbers and never reuses the highest",
+    on_copy("en-kb", delete_first),
+    (["02"], 1, True, 3),
+)
+check(
+    "delete_section of a missing number lists the available ones",
+    on_copy("en-kb", error_of(lambda: kb.delete_section("docker", 9), "Section 9 not found for topic 'docker'")),
+    True,
+)
+
+
+def retitle(base):
+    body_before = kb.read_section("docker", 2).split("\n", 1)[1]
+    result = kb.rename_section("docker", 2, "Volumes and bind mounts")
+    files = sorted(p.name for p in (base / "docker" / "sections").glob("*.md"))
+    text = kb.read_section("docker", 2)
+    return result["file"], files, text.startswith("# Volumes and bind mounts\n"), text.split("\n", 1)[1] == body_before
+
+
+check(
+    "rename_section changes heading and file name, keeps number and body",
+    on_copy("en-kb", retitle),
+    ("sections/02-volumes-and-bind-mounts.md", ["01-images-and-layers.md", "02-volumes-and-bind-mounts.md"], True, True),
+)
+
+
+def move_topic(base):
+    kb.write_topic_file("docker", "apply", "# Apply\n\n- [ ] x")  # creates .history/docker
+    title_before = kb.read_summary("docker").splitlines()[0]
+    kb.rename_topic("docker", "containers")
+    return (
+        [t["topic"] for t in kb.list_topics()],
+        (base / "containers" / "sections").is_dir(),
+        (base / "docker").exists(),
+        (base / ".history" / "containers").is_dir(),
+        kb.read_summary("containers").splitlines()[0] == title_before,
+    )
+
+
+check(
+    "rename_topic moves folder, history and index row, and leaves the title alone",
+    on_copy("en-kb", move_topic),
+    (["containers"], True, False, True, True),
+)
+
+
+def name_taken(base):
+    kb.create_topic("podman", "Daemonless containers.")
+    return error_of(lambda: kb.rename_topic("docker", "podman"), "Topic 'podman' already exists")(base)
+
+
+check("rename_topic refuses a name already in use", on_copy("en-kb", name_taken), True)
+check(
+    "rename_topic validates the new name as a slug",
+    on_copy("en-kb", error_of(lambda: kb.rename_topic("docker", "../etc"), "Invalid topic name '../etc'")),
+    True,
+)
+
 # --- notes page ---
 
 
