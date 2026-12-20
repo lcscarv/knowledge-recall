@@ -1,5 +1,7 @@
 # personal-knowledge-recall
 
+[![CI](https://github.com/lcscarv/knowledge-recall/actions/workflows/ci.yml/badge.svg)](https://github.com/lcscarv/knowledge-recall/actions/workflows/ci.yml)
+
 A personal knowledge base that Claude can **recall**, **apply** to your projects
 and **quiz** you on. Start empty and save what you learn as you go.
 
