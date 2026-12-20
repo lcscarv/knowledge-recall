@@ -22,6 +22,7 @@ LABELS = {
         "search": "Search everything",
         "searchAria": "Search the notes",
         "theme": "Switch light or dark theme",
+        "language": "Switch language",
         "topics": "Topics",
         "topicsLower": "topics",
         "builtOn": "Built on",
@@ -51,6 +52,7 @@ LABELS = {
         "search": "Buscar em tudo",
         "searchAria": "Buscar na base",
         "theme": "Alternar tema claro ou escuro",
+        "language": "Mudar idioma",
         "topics": "Assuntos",
         "topicsLower": "assuntos",
         "builtOn": "Gerado em",
@@ -91,10 +93,20 @@ def _vendor_script(name: str) -> str:
 
 
 def build_page(language: str = "en") -> Path:
-    """Write the page to <KB_DIR>/.viewer/notes.html and return its path."""
+    """Write the page to <KB_DIR>/.viewer/notes.html and return its path.
+
+    Every label set is embedded; language is the one the page opens in until the reader
+    picks another with the page's language button (kept in the browser).
+    """
     labels = LABELS[language]
     topics = [t for t in (_load_topic(row) for row in kb.list_topics()) if t]
-    data = {"built": date.today().isoformat(), "staleDays": STALE_DAYS, "labels": labels, "topics": topics}
+    data = {
+        "built": date.today().isoformat(),
+        "staleDays": STALE_DAYS,
+        "lang": language,
+        "labels": LABELS,
+        "topics": topics,
+    }
     payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
 
     html = TEMPLATE
@@ -103,6 +115,7 @@ def build_page(language: str = "en") -> Path:
         ("__SEARCH_ARIA__", "searchAria"),
         ("__SEARCH__", "search"),
         ("__THEME__", "theme"),
+        ("__LANGUAGE__", "language"),
     ]:
         html = html.replace(key, labels[value])
     html = html.replace("__LANG__", language)
@@ -225,6 +238,8 @@ button{font:inherit;color:inherit}
 .search:focus,.theme:focus-visible,summary:focus-visible,.card:focus-visible,.toc a:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
 .theme{flex:none;width:44px;height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);cursor:pointer;display:grid;place-items:center}
 .theme svg{width:20px;height:20px;fill:var(--ink)}
+.lang{font:600 13px Inter,system-ui,sans-serif;letter-spacing:.04em;color:var(--ink)}
+@media(max-width:520px){html{scroll-padding-top:136px}.bar .wrap{flex-wrap:wrap;height:auto;padding:10px 0;row-gap:10px}.lang{margin-left:auto}.search{order:3;flex-basis:100%;max-width:none;margin-left:0}}
 
 .band{background:var(--sky);color:var(--on-sky);padding-top:clamp(32px,5vw,64px);padding-bottom:clamp(32px,5vw,64px)}
 .band h1{font-size:clamp(34px,5vw,52px);line-height:1.05}
@@ -296,6 +311,7 @@ mark{background:light-dark(#ffe2c9,#5a2c08);color:inherit;border-radius:3px;padd
 <header class="bar pad"><div class="wrap">
   <a class="brand" href="#">__TITLE__</a>
   <input id="q" class="search" type="search" placeholder="__SEARCH__" aria-label="__SEARCH_ARIA__">
+  <button id="lang" class="theme lang" type="button" aria-label="__LANGUAGE__"></button>
   <button id="theme" class="theme" type="button" aria-label="__THEME__"></button>
 </div></header>
 <main id="main"></main>
@@ -306,7 +322,7 @@ mark{background:light-dark(#ffe2c9,#5a2c08);color:inherit;border-radius:3px;padd
 <script>
 {
   const DATA = JSON.parse(document.getElementById("kb-data").textContent);
-  const L = DATA.labels, topics = DATA.topics;
+  const topics = DATA.topics;
   const $ = (s) => document.querySelector(s), main = $("#main");
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const norm = (s) => String(s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -323,6 +339,32 @@ mark{background:light-dark(#ffe2c9,#5a2c08);color:inherit;border-radius:3px;padd
     paintTheme();
   });
   paintTheme();
+
+  // Labels: the reader's choice, else the language the page was built in; the notes keep their own language.
+  const LANGS = Object.keys(DATA.labels);
+  let lang = (() => { try { const s = localStorage.getItem("kb-lang"); if (Object.hasOwn(DATA.labels, s)) return s; } catch (e) {} return Object.hasOwn(DATA.labels, DATA.lang) ? DATA.lang : "en"; })();
+  let L = DATA.labels[lang];
+  function paintChrome() {
+    document.documentElement.lang = lang;
+    $("#q").placeholder = L.search;
+    $("#q").setAttribute("aria-label", L.searchAria);
+    $("#theme").setAttribute("aria-label", L.theme);
+    $("#lang").textContent = lang.toUpperCase();
+    $("#lang").setAttribute("aria-label", L.language);
+  }
+  $("#lang").addEventListener("click", () => {
+    lang = LANGS[(LANGS.indexOf(lang) + 1) % LANGS.length];
+    L = DATA.labels[lang];
+    try { localStorage.setItem("kb-lang", lang); } catch (e) {}
+    paintChrome();
+    // Redraw the current view in place: keep open sections and the scroll position.
+    const open = [...document.querySelectorAll("details[open]")].map((d) => d.id), y = window.scrollY;
+    const q = $("#q").value;
+    q.trim().length >= 2 ? search(q) : route();
+    open.forEach((id) => { const d = document.getElementById(id); if (d) d.open = true; });
+    window.scrollTo(0, y);
+  });
+  paintChrome();
 
   function md(text) {
     if (!text) return "";
@@ -411,9 +453,9 @@ mark{background:light-dark(#ffe2c9,#5a2c08);color:inherit;border-radius:3px;padd
   // Search key points, sections and checklists of every topic.
   const index = [];
   topics.forEach((t) => {
-    index.push({ t, id: null, label: L.keyPoints, text: (t.lead || "") + "\n" + t.summary });
-    t.sections.forEach((s) => index.push({ t, id: s.id, label: s.id + " " + s.title, text: s.title + "\n" + s.body }));
-    if (t.apply) index.push({ t, id: "apply", label: L.apply, text: t.apply });
+    index.push({ t, id: null, label: () => L.keyPoints, text: (t.lead || "") + "\n" + t.summary });
+    t.sections.forEach((s) => index.push({ t, id: s.id, label: () => s.id + " " + s.title, text: s.title + "\n" + s.body }));
+    if (t.apply) index.push({ t, id: "apply", label: () => L.apply, text: t.apply });
   });
   function snippet(text, q) {
     const plain = text.replace(/[`*#|>\[\]]/g, " ").replace(/\s+/g, " ");
@@ -427,7 +469,7 @@ mark{background:light-dark(#ffe2c9,#5a2c08);color:inherit;border-radius:3px;padd
     main.innerHTML = '<div class="band pad"><div class="wrap"><a class="back" href="#">← ' + esc(L.allTopics) + "</a><h1>“" + esc(raw.trim()) + "”</h1><p>" +
       hits.length + (hits.length === 40 ? "+" : "") + " " + esc(L.results) + "</p></div></div>" +
       '<div class="pad"><div class="wrap">' + (hits.length ? '<div class="results">' + hits.map((h, i) =>
-        '<button type="button" class="result" data-i="' + i + '"><div class="w">' + esc(h.t.title) + " › " + esc(h.label) + "</div><div>" + snippet(h.text, q) + "</div></button>").join("") + "</div>"
+        '<button type="button" class="result" data-i="' + i + '"><div class="w">' + esc(h.t.title) + " › " + esc(h.label()) + "</div><div>" + snippet(h.text, q) + "</div></button>").join("") + "</div>"
         : '<p class="empty">' + esc(L.noResults) + "</p>") + "</div></div>";
     document.querySelectorAll(".result").forEach((b) => b.addEventListener("click", () => {
       const h = hits[Number(b.dataset.i)];

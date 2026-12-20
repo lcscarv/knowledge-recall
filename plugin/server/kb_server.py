@@ -247,7 +247,9 @@ to remember where it lives.""",
 )
 def build_notes_page(
     language: Literal["en", "pt"] = Field(
-        default="en", description="Language of the page's labels: match the language the notes are written in"
+        default="en",
+        description="Language the page's labels open in: match the language the notes are written in "
+        "(readers can switch it on the page)",
     ),
     artifact_url: str | None = Field(
         default=None, description="https URL where the page was just published, to store for next time"

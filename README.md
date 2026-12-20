@@ -47,6 +47,9 @@ or Portuguese, matching your notes.
   time you save notes the same artifact is updated.
 - Elsewhere, Claude opens the file in your browser.
 - Link to a topic or section with `#<topic>` or `#<topic>--<NN>`, e.g. `#docker--02`.
+- The labels open in the language you build it with (English by default) and switch between
+  English and Portuguese with a button on the page; the choice is kept in your browser.
+  The notes stay in the language you wrote them in.
 
 The page is a single self-contained file: your notes, the markdown renderer (marked) and
 the sanitizer (DOMPurify) are embedded, so it renders offline and loads no third-party code.

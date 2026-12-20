@@ -9,9 +9,10 @@ import kb
 import viewer
 
 
-def page_data(language="en"):
-    """Build the page; return the JSON it embeds and the full html."""
-    html = viewer.build_page(language).read_text(encoding="utf-8")
+def page_data(language=None):
+    """Build the page (with build_page's default language when None); return its JSON and html."""
+    path = viewer.build_page() if language is None else viewer.build_page(language)
+    html = path.read_text(encoding="utf-8")
     raw = re.search(r'id="kb-data"[^>]*>(.*?)</script>', html, re.S).group(1)
     return json.loads(raw), html
 
@@ -35,10 +36,26 @@ def test_page_drops_a_section_list_under_a_heading_in_another_language(pt_kb):
     assert "Seções disponíveis" not in data["topics"][0]["summary"]
 
 
-def test_page_uses_the_chosen_language_for_labels(pt_kb):
+def test_page_opens_in_the_language_it_was_built_with_and_embeds_every_label_set(pt_kb):
     data, html = page_data("pt")
-    assert data["labels"]["sections"] == "Seções"
+    assert data["lang"] == "pt"
+    assert set(data["labels"]) == {"en", "pt"}  # the reader can switch without a rebuild
+    assert data["labels"]["pt"]["sections"] == "Seções"
+    assert '<html lang="pt">' in html
+    assert 'placeholder="Buscar em tudo"' in html  # labels outside the script start in that language too
     assert "<title>Knowledge Recall" in html
+
+
+def test_page_opens_in_english_when_no_language_is_given(en_kb):
+    data, html = page_data()
+    assert data["lang"] == "en"
+    assert '<html lang="en">' in html
+
+
+def test_every_label_is_translated_in_every_language():
+    keys = {lang: set(labels) for lang, labels in viewer.LABELS.items()}
+    assert keys["pt"] == keys["en"]
+    assert all(text.strip() for labels in viewer.LABELS.values() for text in labels.values())
 
 
 def test_page_builds_on_an_empty_base(make_kb):

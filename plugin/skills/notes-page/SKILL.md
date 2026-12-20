@@ -12,7 +12,8 @@ stale ones, the project checklist, and search across everything.
 ## Steps
 
 1. **Build it.** Call `build_notes_page` with `language` set to the language the
-   notes are written in (`pt` for Portuguese, otherwise `en`). It writes
+   notes are written in (`pt` for Portuguese, otherwise `en`): the page opens with
+   labels in that language, and a button on the page switches them. It writes
    `<knowledge base>/.viewer/notes.html` and returns `path`, `topics` and
    `artifact_url`. With zero topics, say the base is empty and offer to start
    it with the `remember` skill instead of publishing an empty page.
