@@ -3,6 +3,19 @@
 Versions of the `recall` plugin, as in `plugin/.claude-plugin/plugin.json`. Each release is
 tagged `recall--v<version>`. An installed plugin updates only when this version changes.
 
+## 0.7.0 - 2026-12-20
+
+### Added
+- Read-only mode: with `KB_READ_ONLY=1` the server does not register the write tools, and its
+  instructions say the notes can only be looked up. Resources and `quiz_me` stay available.
+- Examples of agents that use the server: Claude Agent SDK and LangGraph, both asking a person
+  before every write, both with `--read-only`. The LangGraph one has `--dry-run`, which shows the
+  approval step without an API key.
+
+### Fixed
+- The server no longer prints the fastmcp banner to the client's stderr, nor checks PyPI for
+  updates every time it starts.
+
 ## 0.6.0 - 2026-12-20
 
 ### Added

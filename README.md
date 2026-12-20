@@ -62,6 +62,7 @@ Only the fonts come from Google Fonts, with system fonts as the fallback.
 | Marketplace | `.claude-plugin/marketplace.json` | lists the `recall` plugin so Claude Code can install it from this repo |
 | Plugin | `plugin/` | the package Claude Code installs: the MCP server, the `remember` and `notes-page` skills and the `kb_dir` option |
 | MCP server | `plugin/server/` | works on its own in any MCP client (Claude Desktop, Cursor, ...) |
+| Examples | `examples/` | agents that use the server: Claude Agent SDK and LangGraph |
 
 ```
 plugin/
@@ -70,6 +71,7 @@ plugin/
 ├── server/
 │   ├── kb.py                    reading, writing, validation, search (no MCP)
 │   ├── viewer.py                builds the notes page (no MCP)
+│   ├── vendor/                  marked and DOMPurify, inlined into the page
 │   └── kb_server.py             MCP tools, resources and prompt
 └── skills/
     ├── remember/
@@ -117,6 +119,39 @@ claude mcp add -s user recall -e KB_DIR=~/notes -- uv run --quiet --script "$PWD
 ```
 
 Any MCP client can use the same command, with `KB_DIR` pointing to your notes.
+
+## Use it from other agents
+
+The server is plain MCP over stdio, so any agent framework can use it. Two choices matter:
+
+- **Read-only by default.** Most agents only need to look things up. Start the server with
+  `KB_READ_ONLY=1` and it does not register the write tools at all: the agent sees only
+  `list_topics`, `get_summary`, `get_section`, `get_apply` and `search_notes` (plus the
+  resources and the `quiz_me` prompt), so it cannot change your notes by mistake.
+- **A person approves every write.** In Claude Code the `remember` skill shows each change and
+  waits for your ok. An autonomous agent has no such step, and could fill the base with notes
+  nobody reviewed. If your agent writes, put a human approval in front of the write tools.
+
+Both examples do the second, and take `--read-only` for the first. They run against any
+notes folder (try a copy first) and need `ANTHROPIC_API_KEY`; `RECALL_MODEL` changes the model.
+
+```bash
+# Claude Agent SDK: read tools in allowed_tools, writes go through can_use_tool
+uv run --script examples/agent_sdk_recall.py --kb-dir ~/notes "What did I study about Docker?"
+
+# LangGraph: HumanInTheLoopMiddleware interrupts the graph before each write
+uv run --script examples/langgraph_recall.py --kb-dir ~/notes "Save a topic about Kubernetes"
+
+# See the approval step without an API key: a scripted model tries to create a topic
+uv run --script examples/langgraph_recall.py --kb-dir /tmp/kb-copy --dry-run "anything"
+```
+
+Each example declares its own dependencies, like the server, so nothing is installed into
+this project. The Agent SDK example also turns off Claude Code's built-in tools, settings and
+memory, so the agent sees only your notes through this server.
+
+Agents that run in the cloud (Managed Agents, the Messages API MCP connector) need the server
+at a public URL with authentication; that is not covered yet.
 
 ## Development
 
