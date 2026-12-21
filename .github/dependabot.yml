@@ -1,0 +1,30 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7  # skip releases younger than a week, the window where a bad one is usually pulled
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
+
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    # fastmcp is pinned three times: pyproject.toml, kb_server.py's script header and kb_server.py.lock.
+    # Dependabot would only bump the first, so the tests would pass on a version the server does not run.
+    # Update it by hand in all three.
+    ignore:
+      - dependency-name: fastmcp
+    groups:
+      dev-tools:
+        patterns: ["*"]
+    commit-message:
+      prefix: chore
