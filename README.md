@@ -189,6 +189,3 @@ git push && git push origin recall--v<version>
 
 When testing writes, point `KB_DIR` at a copy: a server started by `fastmcp call`
 may not inherit your shell's `KB_DIR` and would then write to the default folder.
-
-`course/mcp_server.py` is a small exercise from the Anthropic "Introduction to MCP"
-course, ported to `fastmcp` 4.x.
